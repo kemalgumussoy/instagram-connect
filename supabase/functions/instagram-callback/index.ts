@@ -1,20 +1,27 @@
-// instagram-callback
+// instagram-callback  (Unified Login)
 // -----------------------------------------------------------------------------
-// OAuth redirect target for Instagram Business Login. Meta calls this URL with
+// OAuth redirect target for Instagram "Unified Login". Meta calls this URL with
 // ?code & ?state (or ?error). We:
 //   1. verify the signed state (-> trusted user_id + web redirect URL),
-//   2. exchange the code for a short-lived token,
-//   3. exchange that for a 60-day long-lived token,
-//   4. fetch the Instagram username,
+//   2. exchange the code for an access token at graph.facebook.com
+//      (Unified Login returns a non-expiring System-User Access Token),
+//   3. fetch the connected Instagram account id + username via
+//      /me/assigned_instagram_accounts,
+//   4. (best effort) read granted permissions via /me/permissions,
 //   5. upsert into public.instagram_connections using the service role,
 //   6. 302-redirect the user back to the web app (?status=success|error).
 //
-// This function MUST be deployed WITHOUT JWT verification, because Meta's
-// browser redirect carries no Supabase auth header:
+// Deploy WITHOUT JWT verification (Meta's browser redirect has no Supabase JWT):
 //   supabase functions deploy instagram-callback --no-verify-jwt
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { verifyState } from "../_shared/state.ts";
+
+// graph.facebook.com base, optionally pinned to a version via META_GRAPH_VERSION.
+function graphBase(): string {
+  const v = Deno.env.get("META_GRAPH_VERSION");
+  return v ? `https://graph.facebook.com/${v}` : "https://graph.facebook.com";
+}
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
@@ -25,9 +32,6 @@ Deno.serve(async (req) => {
   const oauthErrorReason = url.searchParams.get("error_reason") ??
     url.searchParams.get("error_description") ?? oauthError ?? "unknown";
 
-  // Where we'll send the user back to. Discovered from the signed state; until
-  // then we fall back to the first allow-listed redirect so errors still land
-  // somewhere safe.
   const FALLBACK_REDIRECT =
     (Deno.env.get("ALLOWED_REDIRECTS") ?? "").split(",")[0]?.trim() || "/";
   let redirect = FALLBACK_REDIRECT;
@@ -35,21 +39,15 @@ Deno.serve(async (req) => {
   try {
     const STATE_SECRET = reqEnv("STATE_SECRET");
 
-    // Meta returned an error (e.g. user denied) — bounce back to the web app.
     if (oauthError) {
       if (state) {
-        try {
-          redirect = (await verifyState(state, STATE_SECRET)).redirect;
-        } catch { /* keep fallback */ }
+        try { redirect = (await verifyState(state, STATE_SECRET)).redirect; } catch { /**/ }
       }
       return redirectToApp(redirect, { status: "error", reason: oauthErrorReason });
     }
 
     if (!code || !state) {
-      return redirectToApp(redirect, {
-        status: "error",
-        reason: "missing_code_or_state",
-      });
+      return redirectToApp(redirect, { status: "error", reason: "missing_code_or_state" });
     }
 
     // 0. Verify state -> trusted user id + redirect URL.
@@ -65,73 +63,63 @@ Deno.serve(async (req) => {
     redirect = payload.redirect || FALLBACK_REDIRECT;
     const userId = payload.uid;
 
-    const INSTAGRAM_APP_ID = reqEnv("INSTAGRAM_APP_ID");
-    const INSTAGRAM_APP_SECRET = reqEnv("INSTAGRAM_APP_SECRET");
+    const META_APP_ID = reqEnv("META_APP_ID");
+    const META_APP_SECRET = reqEnv("META_APP_SECRET");
     const INSTAGRAM_REDIRECT_URI = reqEnv("INSTAGRAM_REDIRECT_URI");
     const SUPABASE_URL = reqEnv("SUPABASE_URL");
     const SERVICE_ROLE_KEY = reqEnv("SUPABASE_SERVICE_ROLE_KEY");
+    const graph = graphBase();
 
-    // 1. Short-lived token (form-encoded POST).
-    const form = new URLSearchParams();
-    form.set("client_id", INSTAGRAM_APP_ID);
-    form.set("client_secret", INSTAGRAM_APP_SECRET);
-    form.set("grant_type", "authorization_code");
-    form.set("redirect_uri", INSTAGRAM_REDIRECT_URI);
-    form.set("code", code);
+    // 1. Code -> access token (GET). Unified Login returns a non-expiring
+    //    System-User Access Token (expires_in usually absent / 0).
+    const tokenUrl = new URL(`${graph}/oauth/access_token`);
+    tokenUrl.searchParams.set("client_id", META_APP_ID);
+    tokenUrl.searchParams.set("client_secret", META_APP_SECRET);
+    tokenUrl.searchParams.set("grant_type", "authorization_code");
+    tokenUrl.searchParams.set("redirect_uri", INSTAGRAM_REDIRECT_URI);
+    tokenUrl.searchParams.set("code", code);
 
-    const shortRes = await fetch("https://api.instagram.com/oauth/access_token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: form.toString(),
-    });
-    const shortJson = await shortRes.json();
-    if (!shortRes.ok || !shortJson?.access_token) {
-      console.error("short-token exchange failed:", shortJson);
-      return redirectToApp(redirect, {
-        status: "error",
-        reason: "short_token_exchange_failed",
-      });
+    const tokenRes = await fetch(tokenUrl.toString());
+    const tokenJson = await tokenRes.json();
+    if (!tokenRes.ok || !tokenJson?.access_token) {
+      console.error("token exchange failed:", tokenJson);
+      return redirectToApp(redirect, { status: "error", reason: "token_exchange_failed" });
     }
-    const shortToken = shortJson.access_token as string;
-    // The permission list Instagram actually granted.
-    const grantedScopes: string[] = Array.isArray(shortJson.permissions)
-      ? shortJson.permissions
-      : typeof shortJson.permissions === "string"
-      ? String(shortJson.permissions).split(",").filter(Boolean)
-      : [];
+    const accessToken = tokenJson.access_token as string;
+    // Non-expiring system-user token -> null. If an expiry is returned, honor it.
+    const expiresIn = Number(tokenJson.expires_in ?? 0);
+    const expiresAt = expiresIn > 0
+      ? new Date(Date.now() + expiresIn * 1000).toISOString()
+      : null;
 
-    // 2. Long-lived (60 day) token exchange.
-    const llUrl = new URL("https://graph.instagram.com/access_token");
-    llUrl.searchParams.set("grant_type", "ig_exchange_token");
-    llUrl.searchParams.set("client_secret", INSTAGRAM_APP_SECRET);
-    llUrl.searchParams.set("access_token", shortToken);
-
-    const llRes = await fetch(llUrl.toString());
-    const llJson = await llRes.json();
-    if (!llRes.ok || !llJson?.access_token) {
-      console.error("long-token exchange failed:", llJson);
-      return redirectToApp(redirect, {
-        status: "error",
-        reason: "long_token_exchange_failed",
-      });
+    // 2. Connected Instagram account id + username.
+    const igUrl = new URL(`${graph}/me/assigned_instagram_accounts`);
+    igUrl.searchParams.set("fields", "id,username");
+    igUrl.searchParams.set("access_token", accessToken);
+    const igRes = await fetch(igUrl.toString());
+    const igJson = await igRes.json();
+    const first = Array.isArray(igJson?.data) ? igJson.data[0] : undefined;
+    if (!igRes.ok || !first?.id) {
+      console.error("assigned_instagram_accounts failed:", igJson);
+      return redirectToApp(redirect, { status: "error", reason: "no_instagram_account" });
     }
-    const longToken = llJson.access_token as string;
-    const expiresIn = Number(llJson.expires_in ?? 60 * 24 * 60 * 60); // seconds
-    const expiresAt = new Date(Date.now() + expiresIn * 1000).toISOString();
+    const instagramUserId = String(first.id);
+    const username = first.username ?? null;
 
-    // 3. Fetch the Instagram user id + username.
-    const meUrl = new URL("https://graph.instagram.com/me");
-    meUrl.searchParams.set("fields", "id,username");
-    meUrl.searchParams.set("access_token", longToken);
-    const meRes = await fetch(meUrl.toString());
-    const meJson = await meRes.json();
-    if (!meRes.ok || !meJson?.id) {
-      console.error("me lookup failed:", meJson);
-      return redirectToApp(redirect, {
-        status: "error",
-        reason: "me_lookup_failed",
-      });
-    }
+    // 3. (best effort) granted permissions.
+    let grantedScopes: string[] = [];
+    try {
+      const permUrl = new URL(`${graph}/me/permissions`);
+      permUrl.searchParams.set("access_token", accessToken);
+      const permRes = await fetch(permUrl.toString());
+      const permJson = await permRes.json();
+      if (Array.isArray(permJson?.data)) {
+        grantedScopes = permJson.data
+          .filter((p: { status?: string }) => p.status === "granted")
+          .map((p: { permission?: string }) => p.permission ?? "")
+          .filter(Boolean);
+      }
+    } catch { /* non-fatal */ }
 
     // 4. Upsert with the service role (bypasses RLS).
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
@@ -142,9 +130,9 @@ Deno.serve(async (req) => {
       .upsert(
         {
           user_id: userId,
-          instagram_user_id: String(meJson.id),
-          username: meJson.username ?? null,
-          access_token: longToken,
+          instagram_user_id: instagramUserId,
+          username,
+          access_token: accessToken,
           token_expires_at: expiresAt,
           scopes: grantedScopes,
           updated_at: new Date().toISOString(),
@@ -160,7 +148,7 @@ Deno.serve(async (req) => {
     // 5. Success -> back to the web app.
     return redirectToApp(redirect, {
       status: "success",
-      username: meJson.username ?? "",
+      username: username ?? "",
     });
   } catch (e) {
     console.error("instagram-callback fatal:", e);
@@ -174,11 +162,7 @@ function reqEnv(name: string): string {
   return v;
 }
 
-// Append status params to the (trusted) web redirect URL and 302 there.
-function redirectToApp(
-  redirect: string,
-  params: Record<string, string>,
-): Response {
+function redirectToApp(redirect: string, params: Record<string, string>): Response {
   let location: string;
   try {
     const u = new URL(redirect);

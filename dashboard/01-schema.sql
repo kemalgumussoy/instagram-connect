@@ -9,14 +9,16 @@ create table if not exists public.instagram_connections (
   instagram_user_id  text not null,
   username           text,
   access_token       text not null,
-  token_expires_at   timestamptz not null,
+  -- NULL means the token never expires (Unified Login issues a non-expiring
+  -- System-User Access Token). For flows that return an expiry, this is set.
+  token_expires_at   timestamptz,
   scopes             text[],
   created_at         timestamptz not null default now(),
   updated_at         timestamptz not null default now()
 );
 
 comment on table public.instagram_connections is
-  'Per-user long-lived Instagram Graph API access tokens. Written only by service_role Edge Functions.';
+  'Per-user Instagram access tokens (Unified Login system-user tokens). Written only by service_role Edge Functions.';
 
 -- Index used by the instagram-refresh-token function to find tokens near expiry.
 create index if not exists instagram_connections_token_expires_at_idx

@@ -75,6 +75,8 @@ async function render() {
     if (data.token_expires_at) {
       const d = new Date(data.token_expires_at);
       els.igExpiry.textContent = `Token geçerlilik: ${d.toLocaleDateString("tr-TR")}`;
+    } else {
+      els.igExpiry.textContent = "Token: süresiz (sistem kullanıcı tokenı)";
     }
   } else {
     hide(els.igConnected); show(els.igDisconnected);
@@ -126,7 +128,7 @@ async function connectInstagram() {
         "Authorization": `Bearer ${session.access_token}`,
         "apikey": cfg.SUPABASE_ANON_KEY,
       },
-      body: JSON.stringify({ redirect, scopes: cfg.SCOPES }),
+      body: JSON.stringify({ redirect }),
     });
     const body = await res.json();
     if (!res.ok || !body.authorize_url) {

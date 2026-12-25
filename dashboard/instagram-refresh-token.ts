@@ -1,26 +1,27 @@
-// instagram-refresh-token
+// instagram-refresh-token  (Unified Login)
 // -----------------------------------------------------------------------------
-// Refreshes long-lived Instagram tokens that are close to expiry. Instagram
-// long-lived tokens last 60 days and can be refreshed once they are at least
-// 24 hours old (and before they expire). We refresh anything with < 7 days
-// left and update the row.
+// With Unified Login the access token is a non-expiring System-User Access
+// Token (SUAT), so there is nothing to refresh. This function is therefore
+// OPTIONAL. It is kept as a lightweight health check: it validates each stored
+// token with a cheap /me call and reports which ones are still valid, so you
+// can detect tokens the user revoked.
 //
-// Run it on a schedule (Supabase cron / pg_cron / external cron). It uses the
-// service role, so protect it: deploy WITH JWT verification and call it with a
-// privileged key, or guard it with a shared CRON_SECRET header.
+// If a stored token DOES carry an expiry (token_expires_at not null), it is
+// reported as needing re-consent (the user must reconnect) — there is no
+// server-side refresh for Unified Login tokens.
+//
+// Protect it: deploy WITH JWT verification and/or guard with CRON_SECRET.
 //   supabase functions deploy instagram-refresh-token
-//
-// Invoke example (cron):
-//   curl -X POST "$SUPABASE_URL/functions/v1/instagram-refresh-token" \
-//        -H "Authorization: Bearer $CRON_SECRET"
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const REFRESH_WINDOW_DAYS = 7;
+function graphBase(): string {
+  const v = Deno.env.get("META_GRAPH_VERSION");
+  return v ? `https://graph.facebook.com/${v}` : "https://graph.facebook.com";
+}
 
 Deno.serve(async (req) => {
   try {
-    // Optional shared-secret guard (in addition to platform JWT checks).
     const CRON_SECRET = Deno.env.get("CRON_SECRET");
     if (CRON_SECRET) {
       const auth = req.headers.get("Authorization") ?? "";
@@ -31,19 +32,15 @@ Deno.serve(async (req) => {
 
     const SUPABASE_URL = reqEnv("SUPABASE_URL");
     const SERVICE_ROLE_KEY = reqEnv("SUPABASE_SERVICE_ROLE_KEY");
+    const graph = graphBase();
 
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
       auth: { persistSession: false },
     });
 
-    const cutoff = new Date(
-      Date.now() + REFRESH_WINDOW_DAYS * 24 * 60 * 60 * 1000,
-    ).toISOString();
-
     const { data: rows, error } = await admin
       .from("instagram_connections")
-      .select("user_id, access_token, token_expires_at")
-      .lt("token_expires_at", cutoff);
+      .select("user_id, access_token, token_expires_at");
 
     if (error) {
       console.error("select failed:", error);
@@ -51,50 +48,26 @@ Deno.serve(async (req) => {
     }
 
     const results: Array<Record<string, unknown>> = [];
-
     for (const row of rows ?? []) {
       try {
-        const refreshUrl = new URL(
-          "https://graph.instagram.com/refresh_access_token",
-        );
-        refreshUrl.searchParams.set("grant_type", "ig_refresh_token");
-        refreshUrl.searchParams.set("access_token", row.access_token);
-
-        const res = await fetch(refreshUrl.toString());
+        const meUrl = new URL(`${graph}/me`);
+        meUrl.searchParams.set("fields", "id");
+        meUrl.searchParams.set("access_token", row.access_token);
+        const res = await fetch(meUrl.toString());
         const body = await res.json();
-
-        if (!res.ok || !body?.access_token) {
-          console.error("refresh failed for user", row.user_id, body);
-          results.push({ user_id: row.user_id, ok: false, reason: body?.error ?? "refresh_failed" });
-          continue;
-        }
-
-        const expiresIn = Number(body.expires_in ?? 60 * 24 * 60 * 60);
-        const expiresAt = new Date(Date.now() + expiresIn * 1000).toISOString();
-
-        const { error: updErr } = await admin
-          .from("instagram_connections")
-          .update({
-            access_token: body.access_token,
-            token_expires_at: expiresAt,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("user_id", row.user_id);
-
-        if (updErr) {
-          console.error("update failed for user", row.user_id, updErr);
-          results.push({ user_id: row.user_id, ok: false, reason: "db_update_failed" });
-          continue;
-        }
-
-        results.push({ user_id: row.user_id, ok: true, token_expires_at: expiresAt });
+        const valid = res.ok && !!body?.id;
+        results.push({
+          user_id: row.user_id,
+          valid,
+          expires: row.token_expires_at,
+          note: valid ? "ok" : (body?.error?.message ?? "invalid_token"),
+        });
       } catch (e) {
-        console.error("refresh loop error for user", row.user_id, e);
-        results.push({ user_id: row.user_id, ok: false, reason: "exception" });
+        results.push({ user_id: row.user_id, valid: false, note: String(e) });
       }
     }
 
-    return json({ processed: results.length, results }, 200);
+    return json({ checked: results.length, results }, 200);
   } catch (e) {
     console.error("instagram-refresh-token fatal:", e);
     return json({ error: "internal_error" }, 500);

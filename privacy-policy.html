@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gizlilik Politikası · instagram-connect</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#fff; --fg:#18181b; --muted:#6b7280; --border:#e5e7eb; --accent:#c13584; }
+    @media (prefers-color-scheme: dark){ :root{ --bg:#0b0b0f; --fg:#f4f4f5; --muted:#9ca3af; --border:#262630; } }
+    body{ margin:0 auto; max-width:760px; padding:40px 24px; background:var(--bg); color:var(--fg);
+      font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; line-height:1.7; }
+    h1{ font-size:1.8rem; } h2{ margin-top:2rem; font-size:1.2rem; }
+    a{ color:var(--accent); } code{ background:rgba(127,127,127,.15); padding:1px 6px; border-radius:6px; }
+    .muted{ color:var(--muted); font-size:.9rem; }
+  </style>
+</head>
+<body>
+  <h1>Gizlilik Politikası</h1>
+  <p class="muted">Son güncelleme: 25 Aralık 2026</p>
+
+  <p>
+    Bu politika, mobil uygulamamızın Instagram hesabı bağlama özelliği kapsamında
+    hangi verileri işlediğini açıklar. <strong>[Şirket/uygulama adınızı buraya yazın]</strong>.
+  </p>
+
+  <h2>1. Topladığımız veriler</h2>
+  <p>Instagram hesabınızı bağladığınızda, Instagram Graph API üzerinden yalnızca şunları saklarız:</p>
+  <ul>
+    <li>Instagram kullanıcı kimliğiniz (<code>instagram_user_id</code>) ve kullanıcı adınız.</li>
+    <li>Adınıza API çağrıları yapmamızı sağlayan uzun ömürlü erişim token'ı ve son kullanma tarihi.</li>
+    <li>Verdiğiniz izinler (scope) listesi.</li>
+  </ul>
+  <p>Instagram şifrenizi <strong>hiçbir zaman görmez veya saklamayız</strong>.</p>
+
+  <h2>2. Verileri nasıl kullanırız</h2>
+  <p>
+    Token'ı yalnızca sizin yetkilendirdiğiniz işlevleri (içerik yayınlama, mesaj ve
+    yorum yönetimi gibi) gerçekleştirmek için kullanırız. Verilerinizi üçüncü taraflara
+    satmayız.
+  </p>
+
+  <h2>3. Verilerin saklanması</h2>
+  <p>
+    Veriler Supabase (PostgreSQL) üzerinde, satır düzeyi güvenlik (RLS) ile korunarak
+    saklanır. Erişim token'ları yalnızca sunucu tarafı (service role) bileşenleri
+    tarafından yazılır.
+  </p>
+
+  <h2>4. Bağlantının kaldırılması ve veri silme</h2>
+  <p>
+    Uygulamadaki <strong>“Bağlantıyı Kes”</strong> seçeneğiyle bağlantınızı istediğiniz an
+    kaldırabilirsiniz; bu işlem Instagram verilerinizi sistemimizden siler. Ayrıntılı
+    talimatlar için <a href="./data-deletion.html">Veri Silme</a> sayfasına bakın.
+  </p>
+
+  <h2>5. İletişim</h2>
+  <p>Sorularınız için: <strong>[iletişim e-postanızı buraya yazın]</strong>.</p>
+</body>
+</html>

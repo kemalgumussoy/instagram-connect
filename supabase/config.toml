@@ -1,0 +1,16 @@
+# Minimal Supabase config for local development of the Instagram functions.
+# `project_id` must match your linked project ref when you run
+# `supabase link --project-ref <ref>`.
+project_id = "instagram-connect"
+
+[functions.instagram-authorize]
+# JWT verification ON (default): caller must be an authenticated Supabase user.
+verify_jwt = true
+
+[functions.instagram-callback]
+# JWT verification OFF: Meta's browser redirect carries no Supabase JWT.
+verify_jwt = false
+
+[functions.instagram-refresh-token]
+# Called by cron with a privileged key / CRON_SECRET.
+verify_jwt = true

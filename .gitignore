@@ -1,0 +1,17 @@
+# Secrets & env
+.env
+.env.*
+*.local
+
+# Supabase
+supabase/.branches
+supabase/.temp
+
+# Node / Expo (if you place the mobile app in this repo)
+node_modules/
+.expo/
+dist/
+*.log
+
+# OS
+.DS_Store

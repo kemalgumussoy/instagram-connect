@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>instagram-connect</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main class="card">
+    <span class="badge">Instagram Business Login</span>
+    <h1>Instagram Bağlantısı</h1>
+    <p class="muted">Supabase ile giriş yap, ardından Instagram hesabını bağla.</p>
+
+    <!-- Status toast (filled from ?status= on return) -->
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- Loading -->
+    <div id="loading">
+      <p class="muted"><span class="spinner"></span> Yükleniyor…</p>
+    </div>
+
+    <!-- Auth (signed out) -->
+    <section id="auth" class="hidden">
+      <label for="email">E-posta</label>
+      <input id="email" type="email" autocomplete="email" placeholder="ornek@eposta.com" />
+      <label for="password">Parola</label>
+      <input id="password" type="password" autocomplete="current-password" placeholder="••••••••" />
+      <button id="signin-btn">Giriş yap</button>
+      <button id="signup-btn" class="secondary">Hesap oluştur</button>
+    </section>
+
+    <!-- App (signed in) -->
+    <section id="app" class="hidden">
+      <div class="row" style="justify-content:space-between;">
+        <span class="muted" id="who"></span>
+        <button class="link" id="signout-btn">Çıkış</button>
+      </div>
+
+      <!-- Not connected -->
+      <div id="ig-disconnected" class="hidden">
+        <button id="connect-btn">Instagram Bağla</button>
+      </div>
+
+      <!-- Connected -->
+      <div id="ig-connected" class="hidden">
+        <div class="ig">
+          <div class="avatar" id="ig-avatar">IG</div>
+          <div class="meta">
+            <div class="uname" id="ig-username">@kullanici</div>
+            <div class="exp" id="ig-expiry"></div>
+          </div>
+        </div>
+        <button id="disconnect-btn" class="danger">Bağlantıyı Kes</button>
+      </div>
+    </section>
+
+    <div class="footer">
+      <a href="./privacy-policy.html">Gizlilik</a>
+      <a href="./data-deletion.html">Veri Silme</a>
+    </div>
+  </main>
+
+  <script src="./config.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

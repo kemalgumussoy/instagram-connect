@@ -11,8 +11,8 @@
 // -----------------------------------------------------------------------------
 window.APP_CONFIG = {
   // From Supabase dashboard -> Project Settings -> API
-  SUPABASE_URL: "https://YOUR-PROJECT-ref.supabase.co",
-  SUPABASE_ANON_KEY: "YOUR-SUPABASE-ANON-KEY",
+  SUPABASE_URL: "https://baravttvrhjqynznffxk.supabase.co",
+  SUPABASE_ANON_KEY: "YOUR-SUPABASE-ANON-KEY", // <-- Project Settings -> API -> "anon public"
 
   // Instagram permissions to request.
   SCOPES:

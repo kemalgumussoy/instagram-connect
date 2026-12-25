@@ -64,7 +64,7 @@ supabase/
 
 ### 2) Veritabanı migration
 ```bash
-supabase link --project-ref <PROJECT_REF>
+supabase link --project-ref baravttvrhjqynznffxk
 supabase db push
 ```
 
@@ -76,7 +76,7 @@ dizedir (`openssl rand -hex 32`). `ALLOWED_REDIRECTS` web uygulamanın Pages adr
 supabase secrets set \
   INSTAGRAM_APP_ID="<META_APP_ID>" \
   INSTAGRAM_APP_SECRET="<META_APP_SECRET>" \
-  INSTAGRAM_REDIRECT_URI="https://<PROJECT_REF>.supabase.co/functions/v1/instagram-callback" \
+  INSTAGRAM_REDIRECT_URI="https://baravttvrhjqynznffxk.supabase.co/functions/v1/instagram-callback" \
   STATE_SECRET="$(openssl rand -hex 32)" \
   ALLOWED_REDIRECTS="https://kemalgumussoy.github.io/instagram-connect/" \
   CRON_SECRET="$(openssl rand -hex 32)"
@@ -109,9 +109,9 @@ Yayın adresi: **https://kemalgumussoy.github.io/instagram-connect/**
 
 - **Valid OAuth Redirect URIs** alanına yapıştır:
   ```
-  https://<PROJECT_REF>.supabase.co/functions/v1/instagram-callback
+  https://baravttvrhjqynznffxk.supabase.co/functions/v1/instagram-callback
   ```
-  (`<PROJECT_REF>` = Supabase proje referansın, ör. `abcd1234`.)
+  (Senin proje referansın: `baravttvrhjqynznffxk`.)
 
 - Ayrıca şu URL'leri ilgili alanlara gir:
   - **Privacy Policy URL:** `https://kemalgumussoy.github.io/instagram-connect/privacy-policy.html`

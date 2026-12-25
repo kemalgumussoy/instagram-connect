@@ -79,6 +79,8 @@ Deno.serve(async (req) => {
     authorizeUrl.searchParams.set("config_id", META_CONFIG_ID);
     authorizeUrl.searchParams.set("redirect_uri", INSTAGRAM_REDIRECT_URI);
     authorizeUrl.searchParams.set("response_type", "code");
+    // Ensure Meta returns a `code` (not a token) even if the config default differs.
+    authorizeUrl.searchParams.set("override_default_response_type", "true");
     authorizeUrl.searchParams.set("state", state);
 
     return json({ authorize_url: authorizeUrl.toString() }, 200);

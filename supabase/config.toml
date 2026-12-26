@@ -9,3 +9,7 @@ verify_jwt = true
 # JWT verification OFF: SocialAPI redirects the browser here (GET) with no token;
 # a signed ?state= identifies the user.
 verify_jwt = false
+
+[functions.social-comment]
+# JWT verification ON: the browser calls it with the signed-in user's token.
+verify_jwt = true

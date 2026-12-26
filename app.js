@@ -1,14 +1,17 @@
-// Web client — Instagram via SocialAPI.ai.
-// "Instagram Bağla" asks our Edge Function to start a SocialAPI connection and
-// redirects the user to the Instagram consent screen. SocialAPI connects the
-// account (through its own Meta-approved app) and redirects to our callback,
-// which stores the account id.
+// Web client — Instagram & YouTube via SocialAPI.ai (passwordless OTP login).
+// Connect accounts through SocialAPI's Meta/Google-approved apps, then post
+// comments/replies. SocialAPI keeps the tokens; we store only the account id.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const cfg = window.APP_CONFIG;
 const FUNCTIONS_URL = `${cfg.SUPABASE_URL}/functions/v1`;
 const supabase = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+
+const PLATFORMS = [
+  { key: "instagram", label: "Instagram" },
+  { key: "youtube", label: "YouTube" },
+];
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -17,9 +20,10 @@ const els = {
   sendCode: $("send-code-btn"), otpStep: $("otp-step"), otp: $("otp"),
   verify: $("verify-btn"), resend: $("resend-btn"), signout: $("signout-btn"),
   who: $("who"),
-  igDisconnected: $("ig-disconnected"), igConnected: $("ig-connected"),
-  connect: $("connect-btn"), disconnect: $("disconnect-btn"),
-  igUsername: $("ig-username"), igExpiry: $("ig-expiry"), igAvatar: $("ig-avatar"),
+  connections: $("connections"),
+  commentPanel: $("comment-panel"),
+  cPlatform: $("c-platform"), cPost: $("c-post"), cComment: $("c-comment"),
+  cText: $("c-text"), cSend: $("c-send"),
 };
 const show = (el) => el.classList.remove("hidden");
 const hide = (el) => el.classList.add("hidden");
@@ -29,13 +33,13 @@ function toast(kind, msg) {
   show(els.toast);
 }
 
-// Handle return from Unipile hosted auth (?status=success|error).
+// Return from a connect flow (?status=success|error[&reason=]).
 let justConnected = false;
 function handleReturnParams() {
   const p = new URLSearchParams(location.search);
   const status = p.get("status");
   if (!status) return;
-  if (status === "success") { justConnected = true; toast("ok", "Instagram bağlanıyor…"); }
+  if (status === "success") { justConnected = true; toast("ok", "Bağlanıyor…"); }
   else {
     const reason = p.get("reason");
     toast("err", reason ? `Bağlantı hatası: ${reason}` : "Bağlantı tamamlanmadı.");
@@ -52,42 +56,75 @@ async function render(retries = 0) {
 
   const { data, error } = await supabase
     .from("instagram_connections")
-    .select("username, instagram_user_id")
-    .eq("user_id", session.user.id)
-    .maybeSingle();
+    .select("platform, username, instagram_user_id")
+    .eq("user_id", session.user.id);
   if (error) toast("err", "Bağlantı bilgisi okunamadı.");
 
-  if (data) {
-    hide(els.igDisconnected); show(els.igConnected);
-    const uname = data.username || "instagram";
-    els.igUsername.textContent = `@${uname}`;
-    els.igAvatar.textContent = uname.slice(0, 2).toUpperCase();
-    els.igExpiry.textContent = "Unipile üzerinden bağlı";
-    if (justConnected) { justConnected = false; toast("ok", `Instagram bağlandı: @${uname}`); }
-  } else {
-    hide(els.igConnected); show(els.igDisconnected);
-    // The webhook may store the row a moment after the redirect — retry briefly.
-    if (justConnected && retries < 5) {
-      setTimeout(() => render(retries + 1), 1500);
+  const byPlatform = {};
+  (data || []).forEach((r) => { byPlatform[r.platform] = r; });
+
+  els.connections.innerHTML = "";
+  let anyConnected = false;
+  for (const pf of PLATFORMS) {
+    const conn = byPlatform[pf.key];
+    const row = document.createElement("div");
+    row.className = "conn-row";
+    if (conn) {
+      anyConnected = true;
+      const uname = conn.username || pf.label.toLowerCase();
+      const info = document.createElement("div");
+      info.className = "ig";
+      info.innerHTML =
+        `<div class="avatar">${pf.label.slice(0, 2).toUpperCase()}</div>` +
+        `<div class="meta"><div class="uname">@${escapeHtml(uname)}</div>` +
+        `<div class="exp">${pf.label} · bağlı</div></div>`;
+      row.appendChild(info);
+      const btn = document.createElement("button");
+      btn.className = "danger";
+      btn.textContent = `${pf.label} bağlantısını kes`;
+      btn.addEventListener("click", () => disconnect(pf.key, btn));
+      row.appendChild(btn);
+    } else {
+      const btn = document.createElement("button");
+      btn.textContent = `${pf.label} Bağla`;
+      btn.addEventListener("click", () => connect(pf.key, btn));
+      row.appendChild(btn);
     }
+    els.connections.appendChild(row);
+  }
+
+  // Comment panel: visible when at least one platform is connected.
+  if (anyConnected) {
+    show(els.commentPanel);
+    els.cPlatform.innerHTML = "";
+    for (const pf of PLATFORMS) {
+      if (!byPlatform[pf.key]) continue;
+      const o = document.createElement("option");
+      o.value = pf.key; o.textContent = pf.label;
+      els.cPlatform.appendChild(o);
+    }
+  } else {
+    hide(els.commentPanel);
+  }
+
+  if (justConnected) {
+    if (anyConnected) { justConnected = false; toast("ok", "Hesap bağlandı."); }
+    else if (retries < 5) { setTimeout(() => render(retries + 1), 1500); }
+    else { justConnected = false; }
   }
 }
 
+// --- auth (passwordless OTP) -------------------------------------------------
 async function sendCode() {
   const email = els.email.value.trim();
   if (!email) return toast("err", "E-posta girin.");
   setBusy(els.sendCode, true);
-  const { error } = await supabase.auth.signInWithOtp({
-    email,
-    options: { shouldCreateUser: true },
-  });
+  const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
   setBusy(els.sendCode, false);
   if (error) return toast("err", error.message);
-  els.otpStep.classList.remove("hidden");
-  els.otp.focus();
+  show(els.otpStep); els.otp.focus();
   toast("ok", "6 haneli kod e-postana gönderildi.");
 }
-
 async function verifyCode() {
   const email = els.email.value.trim();
   const token = els.otp.value.trim();
@@ -98,13 +135,13 @@ async function verifyCode() {
   if (error) return toast("err", error.message);
   await render();
 }
-
 async function signOut() { await supabase.auth.signOut(); await render(); }
 
-async function connectInstagram() {
-  setBusy(els.connect, true);
+// --- connect / disconnect ----------------------------------------------------
+async function connect(platform, btn) {
+  setBusy(btn, true);
   const { data: { session } } = await supabase.auth.getSession();
-  if (!session) { setBusy(els.connect, false); return toast("err", "Önce giriş yapın."); }
+  if (!session) { setBusy(btn, false); return toast("err", "Önce giriş yapın."); }
   const redirect = `${location.origin}${location.pathname}`;
   try {
     const res = await fetch(`${FUNCTIONS_URL}/social-connect`, {
@@ -114,36 +151,71 @@ async function connectInstagram() {
         "Authorization": `Bearer ${session.access_token}`,
         "apikey": cfg.SUPABASE_ANON_KEY,
       },
-      body: JSON.stringify({ redirect }),
+      body: JSON.stringify({ redirect, platform }),
     });
     const body = await res.json();
     if (!res.ok || !body.url) {
-      setBusy(els.connect, false);
-      return toast("err", `Bağlantı başlatılamadı: ${body.error || res.status}`);
+      setBusy(btn, false);
+      return toast("err", `Bağlantı başlatılamadı: ${body.detail || body.error || res.status}`);
     }
-    location.href = body.url; // Unipile hosted auth
-  } catch (e) {
-    setBusy(els.connect, false);
+    location.href = body.url;
+  } catch {
+    setBusy(btn, false);
     toast("err", "Ağ hatası.");
   }
 }
-
-async function disconnectInstagram() {
-  if (!confirm("Instagram bağlantısını kesmek istediğinize emin misiniz?")) return;
-  setBusy(els.disconnect, true);
+async function disconnect(platform, btn) {
+  if (!confirm(`${platform} bağlantısını kesmek istediğine emin misin?`)) return;
+  setBusy(btn, true);
   const { data: { session } } = await supabase.auth.getSession();
-  const { error } = await supabase
-    .from("instagram_connections").delete().eq("user_id", session.user.id);
-  setBusy(els.disconnect, false);
+  const { error } = await supabase.from("instagram_connections")
+    .delete().eq("user_id", session.user.id).eq("platform", platform);
+  setBusy(btn, false);
   if (error) return toast("err", "Bağlantı kesilemedi.");
-  toast("ok", "Instagram bağlantısı kaldırıldı.");
+  toast("ok", "Bağlantı kaldırıldı.");
   await render();
+}
+
+// --- post a comment ----------------------------------------------------------
+async function sendComment() {
+  const platform = els.cPlatform.value;
+  const post_id = els.cPost.value.trim();
+  const text = els.cText.value.trim();
+  const comment_id = els.cComment.value.trim();
+  if (!post_id || !text) return toast("err", "Gönderi ID ve metin gerekli.");
+  setBusy(els.cSend, true);
+  const { data: { session } } = await supabase.auth.getSession();
+  try {
+    const res = await fetch(`${FUNCTIONS_URL}/social-comment`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${session.access_token}`,
+        "apikey": cfg.SUPABASE_ANON_KEY,
+      },
+      body: JSON.stringify({ platform, post_id, text, comment_id: comment_id || undefined }),
+    });
+    const body = await res.json();
+    setBusy(els.cSend, false);
+    if (!res.ok || !body.ok) {
+      return toast("err", `Gönderilemedi: ${body.message || body.error || res.status}`);
+    }
+    els.cText.value = "";
+    toast("ok", "Yorum gönderildi.");
+  } catch {
+    setBusy(els.cSend, false);
+    toast("err", "Ağ hatası.");
+  }
 }
 
 function setBusy(btn, busy) {
   btn.disabled = busy;
   if (busy) { btn.dataset.label = btn.textContent; btn.innerHTML = '<span class="spinner"></span>İşleniyor…'; }
   else if (btn.dataset.label) { btn.textContent = btn.dataset.label; }
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
 els.sendCode.addEventListener("click", sendCode);
@@ -152,8 +224,7 @@ els.resend.addEventListener("click", sendCode);
 els.otp.addEventListener("keydown", (e) => { if (e.key === "Enter") verifyCode(); });
 els.email.addEventListener("keydown", (e) => { if (e.key === "Enter") sendCode(); });
 els.signout.addEventListener("click", signOut);
-els.connect.addEventListener("click", connectInstagram);
-els.disconnect.addEventListener("click", disconnectInstagram);
+els.cSend.addEventListener("click", sendComment);
 supabase.auth.onAuthStateChange(() => render());
 
 handleReturnParams();

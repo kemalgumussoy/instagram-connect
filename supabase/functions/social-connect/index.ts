@@ -15,7 +15,11 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const SOCIALAPI_URL = (Deno.env.get("SOCIALAPI_URL") ?? "https://api.social-api.ai/v1").replace(/\/+$/, "");
 // Permissions for a comment bot + DM. Trim or extend as needed.
-const PERMISSIONS = ["posts.read", "comments.read", "comments.write", "messages.read", "messages.write"];
+// Permissions per platform. Instagram adds DMs; YouTube has no DMs.
+const PERMISSIONS: Record<string, string[]> = {
+  instagram: ["posts.read", "comments.read", "comments.write", "messages.read", "messages.write"],
+  youtube: ["posts.read", "posts.write", "comments.read", "comments.write", "analytics.read"],
+};
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -41,23 +45,40 @@ Deno.serve(async (req) => {
     const { data: { user }, error: userErr } = await supabase.auth.getUser();
     if (userErr || !user) return json({ error: "unauthorized" }, 401);
 
-    // Where to send the user after the callback finishes.
+    // Read the return URL and target platform from the request.
     let web = SUPABASE_URL;
+    let platform = "instagram";
     try {
       const body = await req.json();
       if (typeof body?.redirect === "string" && body.redirect) web = body.redirect;
-    } catch { /* default */ }
+      if (typeof body?.platform === "string" && PERMISSIONS[body.platform]) platform = body.platform;
+    } catch { /* defaults */ }
 
-    const state = await signState({ u: user.id, r: web }, STATE_SECRET);
+    // Reuse an existing brand so we don't hit the plan's brand limit. The free
+    // plan allows only a couple of brands; omitting brand_id creates a new one
+    // per connection and fails with billing.brands_limit.
+    let brandId = Deno.env.get("SOCIALAPI_BRAND_ID") ?? "";
+    if (!brandId) {
+      try {
+        const br = await fetch(`${SOCIALAPI_URL}/brands`, {
+          headers: { "Authorization": `Bearer ${SOCIALAPI_KEY}`, "accept": "application/json" },
+        });
+        const bj = await br.json();
+        brandId = bj?.data?.[0]?.id ?? "";
+      } catch { /* fall back to auto-create */ }
+    }
+
+    const state = await signState({ u: user.id, r: web, p: platform }, STATE_SECRET);
     const redirectUri = `${SUPABASE_URL}/functions/v1/social-callback`;
 
-    const payload = {
-      platform: "instagram",
+    const payload: Record<string, unknown> = {
+      platform,
       redirect_uri: redirectUri,
       state,
-      permissions: PERMISSIONS,
-      select_account: true, // let the person pick which Instagram account
+      permissions: PERMISSIONS[platform],
+      select_account: true, // let the person pick which account
     };
+    if (brandId) payload.brand_id = brandId;
 
     const res = await fetch(`${SOCIALAPI_URL}/accounts/connect`, {
       method: "POST",

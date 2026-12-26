@@ -42,21 +42,24 @@
         <button class="link" id="signout-btn">Çıkış</button>
       </div>
 
-      <!-- Not connected -->
-      <div id="ig-disconnected" class="hidden">
-        <button id="connect-btn">Instagram Bağla</button>
-      </div>
+      <!-- Per-platform connections, built by app.js -->
+      <div id="connections"></div>
 
-      <!-- Connected -->
-      <div id="ig-connected" class="hidden">
-        <div class="ig">
-          <div class="avatar" id="ig-avatar">IG</div>
-          <div class="meta">
-            <div class="uname" id="ig-username">@kullanici</div>
-            <div class="exp" id="ig-expiry"></div>
-          </div>
-        </div>
-        <button id="disconnect-btn" class="danger">Bağlantıyı Kes</button>
+      <!-- Comment panel -->
+      <div id="comment-panel" class="hidden">
+        <h3 style="margin:18px 0 6px;">Yorum Gönder</h3>
+        <label for="c-platform">Platform</label>
+        <select id="c-platform"></select>
+        <label for="c-post">Gönderi / Video ID</label>
+        <input id="c-post" type="text" placeholder="ör. YouTube video ID" />
+        <label for="c-comment">Yanıtlanacak yorum ID <span class="muted">(boşsa üst düzey yorum)</span></label>
+        <input id="c-comment" type="text" placeholder="opsiyonel" />
+        <label for="c-text">Yorum metni</label>
+        <textarea id="c-text" rows="3" placeholder="Yorumun…"></textarea>
+        <button id="c-send">Gönder</button>
+        <p class="muted" style="font-size:12px;margin-top:8px;">
+          YouTube: kanal başına günde 5 yorum. Instagram: yalnızca kendi gönderilerin.
+        </p>
       </div>
     </section>
 

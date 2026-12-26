@@ -67,3 +67,17 @@ button.danger { background: none; color: var(--err-fg); border: 1px solid var(--
 .spinner { display:inline-block; width:14px; height:14px; border:2px solid rgba(255,255,255,.5);
   border-top-color:#fff; border-radius:50%; animation: spin .7s linear infinite; vertical-align:-2px; margin-right:6px; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Per-platform connection rows */
+.conn-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line, #223049);
+}
+.conn-row:first-child { border-top: none; }
+.conn-row button { width: auto; }
+#comment-panel select,
+#comment-panel textarea { width: 100%; }

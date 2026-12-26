@@ -1,8 +1,12 @@
 # instagram-connect
 
-Web üzerinden Instagram bağlama — **SocialAPI.ai** (3. parti, Meta onaylı
-sağlayıcı) üzerinden. Arayüz **GitHub Pages**'te statik; gizli işlemler
-**Supabase Edge Functions**'ta.
+Web üzerinden **Instagram + YouTube** bağlama ve **yorum gönderme** —
+**SocialAPI.ai** (3. parti, Meta/Google onaylı sağlayıcı) üzerinden. Arayüz
+**GitHub Pages**'te statik; gizli işlemler **Supabase Edge Functions**'ta.
+
+> **Yorum sınırları (resmi API gereği):** YouTube'da kanal başına **günde 5**
+> yorum/yanıt; Instagram'da yalnızca **kendi** gönderilerinde. Başkalarının
+> gönderisine yorum atmak resmi API'lerde mümkün değildir.
 
 > **Neden SocialAPI.ai?** Instagram'ın iş API'leri (yorum/DM/yayın), bir
 > uygulamanın kendi dışındaki kullanıcıları bağlaması için **Meta App Review**

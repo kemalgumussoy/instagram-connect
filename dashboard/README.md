@@ -18,11 +18,9 @@ Business veya Creator seç. (Facebook sayfası isterse "Atla"/"Şimdi değil".)
 2. **API Key** oluştur (Bearer token). Dashboard'da gizli tut.
 
 ## 3. Supabase: tablo
-- Daha önce kurduysan tablo zaten uygun (access_token nullable). Kurmadıysan [`01-schema.sql`](./01-schema.sql)'i çalıştır.
-- Eğer `access_token` hâlâ NOT NULL ise şunu çalıştır:
-  ```sql
-  alter table public.instagram_connections alter column access_token drop not null;
-  ```
+- Hiç kurmadıysan [`01-schema.sql`](./01-schema.sql)'i çalıştır.
+- Daha önce kurduysan, çok platformlu (Instagram + YouTube) için [`02-add-platform.sql`](./02-add-platform.sql)'i çalıştır (platform sütunu + unique(user_id, platform)).
+- `access_token` hâlâ NOT NULL ise: `alter table public.instagram_connections alter column access_token drop not null;`
 
 ## 4. Supabase: Secrets
 **Project Settings → Edge Functions → Secrets**:
@@ -40,17 +38,28 @@ Business veya Creator seç. (Facebook sayfası isterse "Atla"/"Şimdi değil".)
 |---------------|-----|------------|
 | `social-connect` | [`social-connect.ts`](./social-connect.ts) | **ON** |
 | `social-callback` | [`social-callback.ts`](./social-callback.ts) | **OFF** ⚠️ |
+| `social-comment` | [`social-comment.ts`](./social-comment.ts) | **ON** |
 
 > `redirect_uri` kod tarafından otomatik `.../functions/v1/social-callback`
 > ayarlanır; SocialAPI panelinde ayrıca girmene gerek yok.
+>
+> Ücretsiz planda "brand" kotası sınırlı. Kod, yeni brand oluşturmak yerine
+> mevcut ilk brand'e bağlar (brands_limit hatasını önler). Belirli bir brand'e
+> bağlamak istersen `SOCIALAPI_BRAND_ID` secret'ı ekle.
 
 ## 6. Test
 `https://kemalgumussoy.github.io/instagram-connect/` → Ctrl+Shift+R → giriş →
-**Instagram Bağla** → Instagram "İzin ver" ekranı → geri dönüşte
-"Instagram bağlandı".
+**Instagram Bağla** / **YouTube Bağla** → ilgili "İzin ver" ekranı → dönüşte
+"Hesap bağlandı".
 
-Hata olursa sitede **"Bağlantı hatası: <sebep>"** yazar; o sebebi paylaş.
-Sık görülenler:
-- `access_denied` → izin ekranında reddedildi.
-- `...insufficient_scope` → bazı izinler işaretlenmedi; tekrar bağlanıp hepsini onayla.
-- Hesap Professional değilse izin ekranı hesabı kabul etmez.
+**Yorum gönderme:** bağlı bir hesap olunca "Yorum Gönder" paneli açılır.
+Gönderi/Video ID + metin gir (yanıt için yorum ID ekle) → Gönder.
+
+**Önemli sınırlar:**
+- **YouTube:** kanal başına **günde 5** yorum/yanıt (YouTube anti-spam). Her yorum 1 "interaction" kredisi (ücretsiz plan 50/ay).
+- **Instagram:** yalnızca **kendi** gönderilerinde yorum/yanıt. Başkalarının gönderisine yorum **resmi API'de yok**.
+
+Hata olursa panelde sebep yazar:
+- `access_denied` → izin reddedildi.
+- `...insufficient_scope` → bazı izinler işaretlenmedi; tekrar bağla, hepsini onayla.
+- `validation.youtube_daily_reply_limit` → YouTube günlük 5 limiti doldu.

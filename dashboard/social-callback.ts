@@ -41,6 +41,7 @@ Deno.serve(async (req) => {
     }
     if (!parsed) return redirect(web, "error", "invalid_state");
     const userId = parsed.u;
+    const platform = parsed.p ?? "instagram";
 
     const accountId = q.get("account_id") ?? (q.get("account_ids")?.split(",")[0] ?? "");
     if (!accountId) return redirect(web, "error", "no_account_id");
@@ -65,6 +66,7 @@ Deno.serve(async (req) => {
     const { error: upsertErr } = await admin.from("instagram_connections").upsert(
       {
         user_id: userId,
+        platform,
         instagram_user_id: accountId, // SocialAPI account id = our handle for API calls
         username,
         access_token: null, // tokens stay on SocialAPI's side
@@ -72,7 +74,7 @@ Deno.serve(async (req) => {
         scopes: [],
         updated_at: new Date().toISOString(),
       },
-      { onConflict: "user_id" },
+      { onConflict: "user_id,platform" },
     );
     if (upsertErr) {
       console.error("upsert failed:", upsertErr);
@@ -87,7 +89,7 @@ Deno.serve(async (req) => {
 });
 
 // --- signed state helpers -----------------------------------------------------
-async function verifyState(state: string, secret: string): Promise<{ u: string; r?: string } | null> {
+async function verifyState(state: string, secret: string): Promise<{ u: string; r?: string; p?: string } | null> {
   const dot = state.lastIndexOf(".");
   if (dot < 1) return null;
   const payload = state.slice(0, dot);
@@ -97,7 +99,11 @@ async function verifyState(state: string, secret: string): Promise<{ u: string; 
   try {
     const obj = JSON.parse(new TextDecoder().decode(fromB64url(payload)));
     if (typeof obj?.u !== "string") return null;
-    return { u: obj.u, r: typeof obj.r === "string" ? obj.r : undefined };
+    return {
+      u: obj.u,
+      r: typeof obj.r === "string" ? obj.r : undefined,
+      p: typeof obj.p === "string" ? obj.p : undefined,
+    };
   } catch {
     return null;
   }

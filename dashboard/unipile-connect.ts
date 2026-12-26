@@ -56,6 +56,13 @@ Deno.serve(async (req) => {
       expires_on: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
       redirect_uri: redirectUri,
       state,
+      // Force the credentials (username/password) method. The default also
+      // offers UniLogin, which needs a browser extension and hangs after
+      // "Allow" when the extension is not installed. To also allow importing a
+      // browser session cookie, use ["credentials", "cookies"].
+      config: {
+        instagram: { allow_methods: ["credentials"] },
+      },
     };
 
     const res = await fetch(`${UNIPILE_API_URL}/auth/link`, {

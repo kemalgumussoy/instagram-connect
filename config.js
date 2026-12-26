@@ -14,7 +14,7 @@ window.APP_CONFIG = {
   // Meta app that has BOTH "Facebook Login for Business" and
   // "Instagram > API setup with Facebook login" products added.
   // Put ONLY the app id here (public). No secret.
-  FB_APP_ID: "YOUR_META_APP_ID",
+  FB_APP_ID: "1505035255099860",
 
   // Optional Graph API version, e.g. "v23.0". Empty = latest.
   FB_GRAPH_VERSION: "",

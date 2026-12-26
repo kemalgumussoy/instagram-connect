@@ -20,14 +20,19 @@
       <p class="muted"><span class="spinner"></span> Yükleniyor…</p>
     </div>
 
-    <!-- Auth (signed out) -->
+    <!-- Auth (signed out) — passwordless 6-digit email OTP -->
     <section id="auth" class="hidden">
       <label for="email">E-posta</label>
       <input id="email" type="email" autocomplete="email" placeholder="ornek@eposta.com" />
-      <label for="password">Parola</label>
-      <input id="password" type="password" autocomplete="current-password" placeholder="••••••••" />
-      <button id="signin-btn">Giriş yap</button>
-      <button id="signup-btn" class="secondary">Hesap oluştur</button>
+      <button id="send-code-btn">Giriş kodu gönder</button>
+
+      <div id="otp-step" class="hidden">
+        <label for="otp">E-postana gelen 6 haneli kod</label>
+        <input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code"
+               maxlength="6" placeholder="123456" />
+        <button id="verify-btn">Doğrula ve giriş yap</button>
+        <button id="resend-btn" class="link">Kodu tekrar gönder</button>
+      </div>
     </section>
 
     <!-- App (signed in) -->

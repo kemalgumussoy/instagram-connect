@@ -13,8 +13,9 @@ const supabase = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
 const $ = (id) => document.getElementById(id);
 const els = {
   toast: $("toast"), loading: $("loading"), auth: $("auth"), app: $("app"),
-  email: $("email"), password: $("password"),
-  signin: $("signin-btn"), signup: $("signup-btn"), signout: $("signout-btn"),
+  email: $("email"),
+  sendCode: $("send-code-btn"), otpStep: $("otp-step"), otp: $("otp"),
+  verify: $("verify-btn"), resend: $("resend-btn"), signout: $("signout-btn"),
   who: $("who"),
   igDisconnected: $("ig-disconnected"), igConnected: $("ig-connected"),
   connect: $("connect-btn"), disconnect: $("disconnect-btn"),
@@ -72,24 +73,32 @@ async function render(retries = 0) {
   }
 }
 
-async function signIn() {
-  setBusy(els.signin, true);
-  const { error } = await supabase.auth.signInWithPassword({
-    email: els.email.value.trim(), password: els.password.value,
+async function sendCode() {
+  const email = els.email.value.trim();
+  if (!email) return toast("err", "E-posta girin.");
+  setBusy(els.sendCode, true);
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: true },
   });
-  setBusy(els.signin, false);
+  setBusy(els.sendCode, false);
+  if (error) return toast("err", error.message);
+  els.otpStep.classList.remove("hidden");
+  els.otp.focus();
+  toast("ok", "6 haneli kod e-postana gönderildi.");
+}
+
+async function verifyCode() {
+  const email = els.email.value.trim();
+  const token = els.otp.value.trim();
+  if (!email || token.length < 6) return toast("err", "E-posta ve 6 haneli kodu girin.");
+  setBusy(els.verify, true);
+  const { error } = await supabase.auth.verifyOtp({ email, token, type: "email" });
+  setBusy(els.verify, false);
   if (error) return toast("err", error.message);
   await render();
 }
-async function signUp() {
-  setBusy(els.signup, true);
-  const { error } = await supabase.auth.signUp({
-    email: els.email.value.trim(), password: els.password.value,
-  });
-  setBusy(els.signup, false);
-  if (error) return toast("err", error.message);
-  toast("ok", "Hesap oluşturuldu. E-posta onayı gerekebilir, sonra giriş yapın.");
-}
+
 async function signOut() { await supabase.auth.signOut(); await render(); }
 
 async function connectInstagram() {
@@ -137,8 +146,11 @@ function setBusy(btn, busy) {
   else if (btn.dataset.label) { btn.textContent = btn.dataset.label; }
 }
 
-els.signin.addEventListener("click", signIn);
-els.signup.addEventListener("click", signUp);
+els.sendCode.addEventListener("click", sendCode);
+els.verify.addEventListener("click", verifyCode);
+els.resend.addEventListener("click", sendCode);
+els.otp.addEventListener("keydown", (e) => { if (e.key === "Enter") verifyCode(); });
+els.email.addEventListener("keydown", (e) => { if (e.key === "Enter") sendCode(); });
 els.signout.addEventListener("click", signOut);
 els.connect.addEventListener("click", connectInstagram);
 els.disconnect.addEventListener("click", disconnectInstagram);

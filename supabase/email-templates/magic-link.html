@@ -1,0 +1,50 @@
+<!--
+  Supabase → Authentication → Emails → "Magic Link" şablonu.
+  signInWithOtp bu şablonu kullanır. 6 haneli kodu {{ .Token }} ile gösterir.
+  Tüm stiller satır içi (inline) — e-posta istemcileriyle uyumlu.
+-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b1220;padding:32px 0;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;">
+  <tr>
+    <td align="center">
+      <table role="presentation" width="440" cellpadding="0" cellspacing="0" style="width:440px;max-width:92%;background:#121a2b;border:1px solid #223049;border-radius:16px;overflow:hidden;">
+
+        <!-- Üst şerit -->
+        <tr>
+          <td style="background:linear-gradient(135deg,#833ab4,#fd1d1d,#fcb045);padding:22px 28px;">
+            <div style="color:#ffffff;font-size:13px;font-weight:600;letter-spacing:.3px;opacity:.95;">Instagram Bağlantısı</div>
+          </td>
+        </tr>
+
+        <!-- Gövde -->
+        <tr>
+          <td style="padding:30px 28px 10px 28px;">
+            <h1 style="margin:0 0 8px 0;color:#f3f6fc;font-size:20px;font-weight:700;">Giriş kodun</h1>
+            <p style="margin:0 0 22px 0;color:#9fb0c9;font-size:14px;line-height:1.6;">
+              Aşağıdaki 6 haneli kodu uygulamadaki giriş ekranına yaz. Kod kısa sürede
+              geçerliliğini yitirir ve yalnızca bir kez kullanılabilir.
+            </p>
+
+            <!-- Kod kutusu -->
+            <div style="background:#0b1220;border:1px solid #2a3b57;border-radius:12px;padding:18px 0;text-align:center;">
+              <div style="color:#ffffff;font-size:34px;font-weight:700;letter-spacing:10px;font-family:'SFMono-Regular',Menlo,Consolas,monospace;">{{ .Token }}</div>
+            </div>
+
+            <p style="margin:22px 0 0 0;color:#6b7c96;font-size:12px;line-height:1.6;">
+              Bu girişi sen talep etmediysen bu e-postayı güvenle yok sayabilirsin.
+            </p>
+          </td>
+        </tr>
+
+        <!-- Alt -->
+        <tr>
+          <td style="padding:18px 28px 26px 28px;border-top:1px solid #223049;">
+            <div style="color:#5b6b85;font-size:11px;line-height:1.6;">
+              instagram-connect · Bu e-posta otomatik gönderildi, lütfen yanıtlama.
+            </div>
+          </td>
+        </tr>
+
+      </table>
+    </td>
+  </tr>
+</table>

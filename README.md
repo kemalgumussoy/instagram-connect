@@ -1,115 +1,69 @@
 # instagram-connect
 
-Web üzerinden **Instagram (Unified Login)** ile hesap bağlama sistemi. Arayüz
-**GitHub Pages**'te statik bir web uygulamasıdır; tüm gizli işlemler (token
-değişimi, `META_APP_SECRET`) **Supabase Edge Functions** üzerinde çalışır.
+Web üzerinden **Instagram API with Facebook Login (Business Login for Instagram)**
+ile hesap bağlama. Arayüz **GitHub Pages**'te statik bir web uygulamasıdır.
 
-> **Not:** Bu uygulama Meta'nın **Unified Login**'ini kullanır (yeni Meta
-> uygulamalarında "API setup with Instagram login" yerine bu gelir). Kimlik:
-> **Meta App ID + Secret + config_id**, API host `graph.facebook.com`, token ise
-> **süresiz System-User Access Token** olduğundan token yenileme gerekmez.
-
-> **Güvenlik:** `META_APP_SECRET` istemciye asla gitmez; yalnızca Edge Function
-> ortam değişkenidir. `config.js`'teki değerler (Supabase URL + anon key) herkese
-> açıktır; verileri RLS korur.
+> **Akış tipi:** Facebook Login for Business, `response_type=token` (implicit).
+> Token tarayıcıya **URL fragment'ı (`#`)** olarak döner; tarayıcı yakalar ve
+> `instagram-store` Edge Function'ına gönderir. **Meta app secret hiç kullanılmaz.**
+> Her kullanıcının Instagram'ı **Professional** olmalı ve bir **Facebook Sayfası**'na
+> bağlı olmalı (onboarding akışı bunu tek pencerede yaptırır).
 
 ## Mimari / Akış
 
 ```
-Tarayıcı (GitHub Pages)                 Supabase Edge Functions            Meta (Unified Login)
-──────────────────────                  ───────────────────────            ────────────────────
+Tarayıcı (GitHub Pages)                              Supabase               Meta (FB Login for Business)
+──────────────────────                              ────────               ────────────────────────────
 1. Supabase ile giriş (email+parola)
-2. "Instagram Bağla"  ──────────────►   instagram-authorize (JWT ON)
-                                         • JWT'den user_id doğrular
-                                         • HMAC imzalı state üretir
-                                         • config_id ile authorize_url döner
-3. location.href = authorize_url  ───────────────────────────────────►  facebook.com/dialog/oauth
-                                                                         (kullanıcı Instagram ile onaylar)
-4.                                      instagram-callback (JWT OFF) ◄──  ?code & ?state
-                                         • state imzasını doğrular
-                                         • code → access token (graph.facebook.com)
-                                         • /me/assigned_instagram_accounts → id, username
-                                         • instagram_connections upsert (service role)
-5. 302 ◄──────────────────────────────  redirect?status=success&username=...
+2. "Instagram Bağla" → facebook.com/dialog/oauth ───────────────────────►  onboarding (Professional + Page)
+   (client_id, scope, response_type=token,
+    extras=IG_API_ONBOARDING, redirect_uri=web)
+3. ◄─── redirect  web_sayfası#long_lived_token=...  (fragment, sunucuya gitmez)
+4. app.js fragment'tan token'ı okur
+5. POST /functions/v1/instagram-store  ───────────►  instagram-store (JWT ON)
+   (Authorization: Bearer <supabase jwt>)             • JWT'den user_id
+                                                       • GET /me/accounts → Page + instagram_business_account
+                                                       • Page access token (süresiz) + ig id + username
+                                                       • instagram_connections upsert (service role)
+6. ◄─── {status:"ok", username}  → yeşil "bağlandı" + hesabı listele
 ```
 
 ## Dosya yapısı
-
 ```
 index.html / app.js / styles.css / config.js   → GitHub Pages web uygulaması
 privacy-policy.html / data-deletion.html        → Meta için
-dashboard/                                       → CLI'siz (Dashboard) kurulum: tek-dosya kod + SQL + rehber
+dashboard/                                       → CLI'siz kurulum: tek-dosya kod + SQL + rehber
 supabase/
+  functions/instagram-store/index.ts            # JWT ON – /me/accounts + upsert
   migrations/20261225120000_instagram_connections.sql
-  functions/
-    _shared/cors.ts, _shared/state.ts
-    instagram-authorize/index.ts   # JWT ON  – config_id ile authorize URL
-    instagram-callback/index.ts    # JWT OFF – token değişimi + upsert + redirect
-    instagram-refresh-token/index.ts  # opsiyonel sağlık kontrolü (token süresiz)
   config.toml
 ```
 
 ## Veritabanı
-`instagram_connections` + RLS:
-- **SELECT / DELETE:** kullanıcı yalnızca kendi satırı.
-- **INSERT / UPDATE:** yalnızca `service_role` (Edge Function).
-- `token_expires_at` **NULL** = süresiz token (Unified Login SUAT).
+`instagram_connections` + RLS: SELECT/DELETE kullanıcıya özel, INSERT/UPDATE yalnızca
+`service_role`. `token_expires_at` NULL = süresiz (Sayfa tokenı).
 
 ---
 
-## Kurulum iki yoldan yapılabilir
+## Kurulum
+Tamamı tarayıcıdan: **[`dashboard/README.md`](./dashboard/README.md)**. Özet:
 
-- **CLI istemiyorsan (önerilen):** tamamen tarayıcıdan →
-  **[`dashboard/README.md`](./dashboard/README.md)** adımlarını izle.
-- **CLI ile:** aşağıdaki adımlar.
+1. **Meta:** App'e **Facebook Login for Business** + **Instagram → API setup with
+   Facebook login** ürünlerini ekle. **Valid OAuth Redirect URIs**'e web sayfanı yaz:
+   `https://kemalgumussoy.github.io/instagram-connect/`. App ID'yi al.
+2. **config.js:** `FB_APP_ID`'yi doldur (secret yok).
+3. **Supabase SQL Editor:** tabloyu oluştur (`dashboard/01-schema.sql`).
+4. **Supabase Edge Functions:** `instagram-store`'u deploy et (Verify JWT **ON**).
+5. **Test:** web sayfasında giriş → **Instagram Bağla** → onboarding → bağlandı.
 
-### CLI: 1) config.js
-`SUPABASE_URL` + `SUPABASE_ANON_KEY` zaten dolu (bu repo'da).
+## İstenen izinler (scope)
+`instagram_basic, instagram_content_publish, instagram_manage_comments,
+instagram_manage_messages, pages_show_list, pages_read_engagement`
 
-### CLI: 2) Veritabanı
-```bash
-supabase link --project-ref baravttvrhjqynznffxk
-supabase db push
-```
+## Herkese açmak
+Geliştirme modunda yalnızca **tester/rol** verdiğin hesaplar bağlanabilir. Herkese
+açmak için Meta **App Review** ile bu izinlere **Advanced Access** al.
 
-### CLI: 3) Secret'lar
-```bash
-supabase secrets set \
-  META_APP_ID="1505035255099860" \
-  META_APP_SECRET="<META_APP_SECRET>" \
-  META_CONFIG_ID="<CONFIG_ID>" \
-  INSTAGRAM_REDIRECT_URI="https://baravttvrhjqynznffxk.supabase.co/functions/v1/instagram-callback" \
-  STATE_SECRET="$(openssl rand -hex 32)" \
-  ALLOWED_REDIRECTS="https://kemalgumussoy.github.io/instagram-connect/" \
-  CRON_SECRET="$(openssl rand -hex 32)"
-# İsteğe bağlı: META_GRAPH_VERSION="v23.0"
-```
-
-### CLI: 4) Deploy
-```bash
-supabase functions deploy instagram-authorize
-supabase functions deploy instagram-callback --no-verify-jwt
-supabase functions deploy instagram-refresh-token   # opsiyonel
-```
-
-### CLI: 5) GitHub Pages
-Settings → Pages → Branch `main` / root. Adres:
-**https://kemalgumussoy.github.io/instagram-connect/**
-
----
-
-## Meta for Developers (Unified Login)
-**App → Instagram → API setup with Unified login:**
-1. **Create new configuration** → Instagram hesabını asset seç, izinler:
-   `instagram_basic`, `instagram_manage_messages`, `instagram_manage_comments`,
-   `instagram_content_publish` → oluşan **config_id**'yi `META_CONFIG_ID`'ye koy.
-2. **Register a new redirect URL** → `https://baravttvrhjqynznffxk.supabase.co/functions/v1/instagram-callback`
-3. **App settings → Basic → App Secret** → `META_APP_SECRET`.
-4. Test için: **Generate access tokens**'ta Instagram hesabını ekle + **Roles**
-   sekmesinde kendi hesabını **Instagram Tester** yap (geliştirme modu).
-5. Privacy Policy / Data Deletion URL'leri:
-   - `https://kemalgumussoy.github.io/instagram-connect/privacy-policy.html`
-   - `https://kemalgumussoy.github.io/instagram-connect/data-deletion.html`
-
-> Canlı (Development dışı) veri için Meta **App Review** gerekir. Geliştirme
-> modunda tester olarak eklediğin hesaplar çalışır.
+## Meta sayfaları
+- Privacy Policy: `https://kemalgumussoy.github.io/instagram-connect/privacy-policy.html`
+- Data Deletion: `https://kemalgumussoy.github.io/instagram-connect/data-deletion.html`

@@ -1,19 +1,25 @@
 // -----------------------------------------------------------------------------
-// Public web app configuration.
+// Public web app configuration (Instagram API with Facebook Login).
 //
-// These values are PUBLIC and safe to commit / expose in the browser:
-//   - The Supabase anon key is designed to be public; Row Level Security
-//     protects your data.
-//   - INSTAGRAM_APP_SECRET is NEVER here — it lives only in the Edge Function
-//     environment on the server.
-//
-// Fill these in with your own project values, then commit.
+// All values here are PUBLIC and safe in the browser. There is NO Meta app
+// secret anywhere — this flow (response_type=token) uses no secret at all.
+// The Supabase anon key is designed to be public; Row Level Security protects
+// your data.
 // -----------------------------------------------------------------------------
 window.APP_CONFIG = {
-  // From Supabase dashboard -> Project Settings -> API
+  // Supabase (Project Settings -> API)
   SUPABASE_URL: "https://baravttvrhjqynznffxk.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJhcmF2dHR2cmhqcXluem5mZnhrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyMTQ3NzEsImV4cCI6MjExMzc5MDc3MX0.2jKOGFrMEwEYtAqTQgBSvbaic1OicecMCB7Gblltgc4",
 
-  // NOTE: With Unified Login, Instagram permissions are chosen in the Meta
-  // "API setup with Unified login" CONFIGURATION (config_id), not here.
+  // Meta app that has BOTH "Facebook Login for Business" and
+  // "Instagram > API setup with Facebook login" products added.
+  // Put ONLY the app id here (public). No secret.
+  FB_APP_ID: "YOUR_META_APP_ID",
+
+  // Optional Graph API version, e.g. "v23.0". Empty = latest.
+  FB_GRAPH_VERSION: "",
+
+  // Permissions requested on the Facebook Login dialog.
+  SCOPES:
+    "instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_messages,pages_show_list,pages_read_engagement",
 };

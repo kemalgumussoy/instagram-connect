@@ -1,70 +1,54 @@
-# Dashboard ile kurulum — Unified Login (CLI yok)
+# Kurulum — Instagram API with Facebook Login (CLI yok)
 
-Her şey tarayıcıdan. Senin Meta uygulaman **Unified Login** kullanıyor:
-Meta App ID + Secret + bir **config_id**, token **süresiz** (System-User Access
-Token), bu yüzden token yenileme yok.
+Bu akış **Facebook Login for Business / Business Login for Instagram**'dır.
+Token tarayıcıya **fragment (`#`)** olarak döner; bu yüzden tarayıcı token'ı
+yakalar ve `instagram-store` fonksiyonuna gönderir. **Meta app secret kullanılmaz.**
 
-Senin değerlerin:
-- **Meta App ID:** `1505035255099860`
-- **Supabase proje ref:** `baravttvrhjqynznffxk`
-- **Callback (redirect):** `https://baravttvrhjqynznffxk.supabase.co/functions/v1/instagram-callback`
+> Her bağlanan kullanıcının Instagram'ı **Professional** olmalı ve bir **Facebook
+> Sayfası**'na bağlı olmalı. Giriş akışı (IG_API_ONBOARDING) bu adımları tek
+> pencerede kullanıcıya yaptırır.
 
----
+## 1. Meta uygulaması
+App Dashboard → **Add products**:
+- **Facebook Login for Business**
+- **Instagram → API setup with Facebook login**
 
-## 1. Meta: konfigürasyon + redirect
-**App → Instagram → API setup with Unified login** sayfasında:
-1. **Create new configuration** → Instagram hesabını business asset olarak seç,
-   izinleri onayla: `instagram_basic`, `instagram_manage_messages`,
-   `instagram_manage_comments`, `instagram_content_publish`. Oluşunca bir
-   **Configuration ID (config_id)** verir → bunu not et.
-2. **Redirect URL → Register a new redirect URL** alanına şunu yaz → **Save**:
-   ```
-   https://baravttvrhjqynznffxk.supabase.co/functions/v1/instagram-callback
-   ```
-3. **App settings → Basic** → **App Secret**'ı (Show) al. Meta App ID zaten `1505035255099860`.
-4. **2. Generate access tokens** bölümünde Instagram hesabını ekle; **App roles →
-   Roles** sekmesinde kendi hesabını **Instagram Tester** olarak ekle (geliştirme
-   modunda test için gerekli).
+Sonra **Facebook Login for Business → Settings → Client OAuth Settings →
+Valid OAuth Redirect URIs** alanına **web sayfanı** ekle (callback değil!):
+```
+https://kemalgumussoy.github.io/instagram-connect/
+```
+**App settings → Basic**'teki **App ID**'yi not et (secret'a gerek yok).
 
-## 2. Supabase: tabloyu oluştur (SQL Editor)
-Supabase → **SQL Editor → New query** → [`01-schema.sql`](./01-schema.sql)
-içeriğini yapıştır → **Run**.
+## 2. config.js
+Repo'daki `config.js` içinde **sadece** şunu doldur:
+```js
+FB_APP_ID: "<META_APP_ID>",
+```
+(`SUPABASE_URL` ve anon key zaten dolu.)
 
-## 3. Supabase: Edge Function secret'ları
-**Project Settings → Edge Functions → Secrets**:
+## 3. Supabase: tablo
+Zaten kurduysan atla. Kurmadıysan [`01-schema.sql`](./01-schema.sql)'i SQL Editor'de çalıştır.
 
-| Key | Değer |
-|-----|-------|
-| `META_APP_ID` | `1505035255099860` |
-| `META_APP_SECRET` | *(App settings → Basic → App Secret)* |
-| `META_CONFIG_ID` | *(1. adımda oluşan config_id)* |
-| `INSTAGRAM_REDIRECT_URI` | `https://baravttvrhjqynznffxk.supabase.co/functions/v1/instagram-callback` |
-| `STATE_SECRET` | rastgele 32+ bayt hex (gizli) |
-| `ALLOWED_REDIRECTS` | `https://kemalgumussoy.github.io/instagram-connect/` |
-| `CRON_SECRET` | rastgele 32+ bayt hex (gizli, opsiyonel) |
-
-> İsteğe bağlı: `META_GRAPH_VERSION` (ör. `v23.0`). Boş bırakırsan en güncel sürüm kullanılır.
-> `SUPABASE_URL` / `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY` otomatik gelir — ekleme.
-
-## 4. Supabase: fonksiyonları deploy et
-Supabase → **Edge Functions → Deploy a new function** (editör). Adı birebir gir,
-dosyanın tamamını yapıştır:
+## 4. Supabase: fonksiyonu deploy et
+**Edge Functions → Deploy a new function** (editör):
 
 | Fonksiyon adı | Kod | Verify JWT |
 |---------------|-----|------------|
-| `instagram-authorize` | [`instagram-authorize.ts`](./instagram-authorize.ts) | **ON** |
-| `instagram-callback` | [`instagram-callback.ts`](./instagram-callback.ts) | **OFF** ⚠️ |
-| `instagram-refresh-token` | [`instagram-refresh-token.ts`](./instagram-refresh-token.ts) | ON (opsiyonel) |
+| `instagram-store` | [`instagram-store.ts`](./instagram-store.ts) | **ON** |
 
-> ⚠️ `instagram-callback` için **Verify JWT'yi KAPAT**. Meta yönlendirmesi JWT taşımaz.
-> `instagram-refresh-token` Unified'da **gerekli değil** (token süresiz); yalnızca
-> token geçerliliğini kontrol eden opsiyonel bir sağlık kontrolü. İstersen deploy etme.
+> Secret gerekmez (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
+> otomatik gelir). İstersen `META_GRAPH_VERSION` (ör. `v23.0`) ekleyebilirsin.
+>
+> Eski `instagram-authorize` / `instagram-callback` fonksiyonlarını kurduysan
+> **silebilirsin**; bu akışta kullanılmıyorlar.
 
 ## 5. Test
-`https://kemalgumussoy.github.io/instagram-connect/` → hesap oluştur / giriş →
-**Instagram Bağla** → Meta ile Instagram girişi → geri dönüşte "başarıyla bağlandı".
+`https://kemalgumussoy.github.io/instagram-connect/` → Ctrl+Shift+R → giriş →
+**Instagram Bağla** → Facebook/Instagram onboarding (Professional + Sayfa bağlama)
+→ geri dönüşte yeşil "Instagram bağlandı: @kullanıcı".
 
-Hata olursa adres çubuğunda `?status=error&reason=...` görürsün:
-- `no_instagram_account` → config'de Instagram hesabı asset olarak seçili değil / tester eklenmemiş.
-- `token_exchange_failed` → redirect URI eşleşmiyor veya App Secret yanlış.
-- `invalid_state_*` → STATE_SECRET authorize ve callback'te aynı değil.
+Hata olursa toast'ta görürsün:
+- `no_instagram_business_account` → Instagram bir Facebook Sayfasına bağlı değil / Professional değil.
+- `me_accounts_failed` → token/izin sorunu (scope eksik olabilir).
+- `Önce giriş yapın...` → dönüşte Supabase oturumu yoktu; giriş yapıp tekrar bağla.

@@ -42,7 +42,10 @@ Deno.serve(async (req) => {
     const accountId = q.get("account_id");
     if (!accountId) return redirect(web, "error", "no_account_id");
 
-    // Fetch the account with our API key to confirm it and read its name.
+    // A redirect WITH account_id means Unipile linked the account, so store it
+    // no matter what. Reading the display name is best-effort — after an
+    // Instagram device-approval checkpoint it can lag behind, and we must not
+    // drop a good connection over a missing name.
     let username: string | null = null;
     try {
       const accRes = await fetch(`${UNIPILE_API_URL}/accounts/${accountId}`, {
@@ -52,12 +55,10 @@ Deno.serve(async (req) => {
         const acc = await accRes.json();
         username = acc?.name ?? acc?.username ?? null;
       } else {
-        console.error("get account failed:", accRes.status);
-        return redirect(web, "error", `account_fetch_${accRes.status}`);
+        console.error("get account non-ok (storing anyway):", accRes.status);
       }
     } catch (e) {
-      console.error("get account error:", e);
-      return redirect(web, "error", "account_fetch_failed");
+      console.error("get account error (storing anyway):", e);
     }
 
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {

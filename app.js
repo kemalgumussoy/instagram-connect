@@ -143,8 +143,10 @@ async function connect(platform, btn) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) { setBusy(btn, false); return toast("err", "Önce giriş yapın."); }
   const redirect = `${location.origin}${location.pathname}`;
+  // YouTube uses your own Google OAuth; Instagram goes through SocialAPI.
+  const endpoint = platform === "youtube" ? "youtube-connect" : "social-connect";
   try {
-    const res = await fetch(`${FUNCTIONS_URL}/social-connect`, {
+    const res = await fetch(`${FUNCTIONS_URL}/${endpoint}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -185,15 +187,16 @@ async function sendComment() {
   if (!post_id || !text) return toast("err", "Gönderi ID ve metin gerekli.");
   setBusy(els.cSend, true);
   const { data: { session } } = await supabase.auth.getSession();
+  const endpoint = platform === "youtube" ? "youtube-comment" : "social-comment";
   try {
-    const res = await fetch(`${FUNCTIONS_URL}/social-comment`, {
+    const res = await fetch(`${FUNCTIONS_URL}/${endpoint}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "Authorization": `Bearer ${session.access_token}`,
         "apikey": cfg.SUPABASE_ANON_KEY,
       },
-      body: JSON.stringify({ platform, post_id, text, comment_id: comment_id || undefined }),
+      body: JSON.stringify({ platform, post_id, video_id: post_id, text, comment_id: comment_id || undefined }),
     });
     const body = await res.json();
     setBusy(els.cSend, false);

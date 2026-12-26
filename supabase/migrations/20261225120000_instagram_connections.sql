@@ -9,7 +9,8 @@ create table if not exists public.instagram_connections (
   platform           text not null default 'instagram', -- 'instagram' | 'youtube' | ...
   instagram_user_id  text not null, -- SocialAPI account id (our handle for API calls)
   username           text,
-  access_token       text,          -- NULL with SocialAPI: the token stays on their side
+  access_token       text,          -- SocialAPI: NULL (they hold it). YouTube: Google access token.
+  refresh_token      text,          -- YouTube (direct Google OAuth) only.
   token_expires_at   timestamptz,
   scopes             text[],
   created_at         timestamptz not null default now(),

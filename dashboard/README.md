@@ -47,10 +47,14 @@ Business veya Creator seç. (Facebook sayfası isterse "Atla"/"Şimdi değil".)
 > mevcut ilk brand'e bağlar (brands_limit hatasını önler). Belirli bir brand'e
 > bağlamak istersen `SOCIALAPI_BRAND_ID` secret'ı ekle.
 
+> **YouTube ayrı kurulur:** YouTube SocialAPI değil, **kendi Google OAuth'un**
+> ile bağlanır. Bkz. [`README-youtube.md`](./README-youtube.md) (Google Cloud
+> OAuth client + `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` + 3 youtube-*
+> fonksiyonu + `03-add-refresh-token.sql`).
+
 ## 6. Test
 `https://kemalgumussoy.github.io/instagram-connect/` → Ctrl+Shift+R → giriş →
-**Instagram Bağla** / **YouTube Bağla** → ilgili "İzin ver" ekranı → dönüşte
-"Hesap bağlandı".
+**Instagram Bağla** → "İzin ver" → dönüşte "Hesap bağlandı".
 
 **Yorum gönderme:** bağlı bir hesap olunca "Yorum Gönder" paneli açılır.
 Gönderi/Video ID + metin gir (yanıt için yorum ID ekle) → Gönder.

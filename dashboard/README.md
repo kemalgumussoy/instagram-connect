@@ -1,50 +1,56 @@
-# Kurulum — Unipile API v2 (CLI yok)
+# Kurulum — SocialAPI.ai (CLI yok)
 
-Instagram erişimi **Unipile'ın onaylı uygulaması** üzerinden; senin Meta App
-Review yapmana gerek yok. Token Unipile'da kalır, biz sadece **account_id**
-saklarız. API anahtarı **gizli** → yalnızca Edge Function'da.
+Instagram erişimi **SocialAPI.ai'nin Meta-onaylı uygulaması** üzerinden; senin
+Meta App Review yapmana gerek yok. Giriş **resmi Instagram OAuth** ile (şifre
+istemez, "İzin ver" der) — Unipile'daki checkpoint sorunu olmaz. Token
+SocialAPI'de kalır, biz sadece **account_id** saklarız. API anahtarı **gizli**.
 
-> Not: Base URL **`https://api.unipile.com/v2`** (v2). v1 kullanıyorsan
-> panelden v2'ye geç (Dashboard → Transfer to V2).
+> **Tek şart:** Bağlanacak Instagram hesabı **Professional (Business veya
+> Creator)** olmalı. Facebook Sayfası **gerekmez** (varsayılan Instagram Login).
+> Kişisel hesap bağlanamaz.
 
-## 1. Unipile hesabı
-1. https://www.unipile.com → kaydol, panele gir (v2).
-2. **API anahtarını** (`X-API-KEY`) oluştur (Dashboard → API Keys).
-3. Instagram sağlayıcısını etkinleştir; Hosted Auth'ta görünür.
+## 1. Instagram'ı Professional yap (kemalgumussoy1)
+Instagram app → Ayarlar → Hesap türü ve araçlar → **Profesyonel hesaba geç** →
+Business veya Creator seç. (Facebook sayfası isterse "Atla"/"Şimdi değil".)
 
-## 2. Supabase: tablo
-- Tabloyu daha önce kurduysan [`02-unipile-alter.sql`](./02-unipile-alter.sql)'i çalıştır.
-- Hiç kurmadıysan [`01-schema.sql`](./01-schema.sql)'i çalıştır.
-(SQL Editor → New query → yapıştır → Run.)
+## 2. SocialAPI.ai hesabı
+1. https://social-api.ai → kaydol, panele gir.
+2. **API Key** oluştur (Bearer token). Dashboard'da gizli tut.
 
-## 3. Supabase: Secrets
+## 3. Supabase: tablo
+- Daha önce kurduysan tablo zaten uygun (access_token nullable). Kurmadıysan [`01-schema.sql`](./01-schema.sql)'i çalıştır.
+- Eğer `access_token` hâlâ NOT NULL ise şunu çalıştır:
+  ```sql
+  alter table public.instagram_connections alter column access_token drop not null;
+  ```
+
+## 4. Supabase: Secrets
 **Project Settings → Edge Functions → Secrets**:
 
 | Key | Değer |
 |-----|-------|
-| `UNIPILE_API_KEY` | Unipile API anahtarın (gizli) |
-| `UNIPILE_STATE_SECRET` | rastgele uzun bir dize (gizli; callback state'ini imzalar) |
+| `SOCIALAPI_KEY` | SocialAPI.ai API anahtarın (gizli) |
+| `STATE_SECRET` | rastgele uzun bir dize (gizli; callback state'ini imzalar) |
 
-> `UNIPILE_API_URL` opsiyoneldir (varsayılan `https://api.unipile.com/v2`).
+> `SOCIALAPI_URL` opsiyoneldir (varsayılan `https://api.social-api.ai/v1`).
 > `SUPABASE_URL`/`SUPABASE_ANON_KEY`/`SUPABASE_SERVICE_ROLE_KEY` otomatik gelir.
 
-## 4. Supabase: fonksiyonları deploy et
-**Edge Functions → Deploy a new function** (editör):
-
+## 5. Supabase: fonksiyonları deploy et
 | Fonksiyon adı | Kod | Verify JWT |
 |---------------|-----|------------|
-| `unipile-connect` | [`unipile-connect.ts`](./unipile-connect.ts) | **ON** |
-| `unipile-callback` | [`unipile-callback.ts`](./unipile-callback.ts) | **OFF** ⚠️ |
+| `social-connect` | [`social-connect.ts`](./social-connect.ts) | **ON** |
+| `social-callback` | [`social-callback.ts`](./social-callback.ts) | **OFF** ⚠️ |
 
-> `unipile-callback`'in `redirect_uri`'si `unipile-connect` tarafından otomatik
-> `.../functions/v1/unipile-callback` olarak ayarlanır — Unipile panelinde ayrı
-> bir şey girmene gerek yok.
+> `redirect_uri` kod tarafından otomatik `.../functions/v1/social-callback`
+> ayarlanır; SocialAPI panelinde ayrıca girmene gerek yok.
 
-## 5. Test
+## 6. Test
 `https://kemalgumussoy.github.io/instagram-connect/` → Ctrl+Shift+R → giriş →
-**Instagram Bağla** → Unipile ekranında Instagram'ını bağla → geri dönüşte
-yeşil "Instagram bağlandı: @kullanıcı".
+**Instagram Bağla** → Instagram "İzin ver" ekranı → geri dönüşte
+"Instagram bağlandı".
 
-Hata olursa:
-- `Bağlantı başlatılamadı: unipile_link_failed` → API key yanlış veya Instagram sağlayıcısı kapalı.
-- Dönüşte `?status=error` → state doğrulanamadı (STATE_SECRET iki fonksiyonda da aynı mı?) ya da hesap çekilemedi.
+Hata olursa sitede **"Bağlantı hatası: <sebep>"** yazar; o sebebi paylaş.
+Sık görülenler:
+- `access_denied` → izin ekranında reddedildi.
+- `...insufficient_scope` → bazı izinler işaretlenmedi; tekrar bağlanıp hepsini onayla.
+- Hesap Professional değilse izin ekranı hesabı kabul etmez.

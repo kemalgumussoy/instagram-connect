@@ -1,11 +1,11 @@
-# Minimal Supabase config for local development of the Unipile (v2) functions.
+# Minimal Supabase config for local development of the SocialAPI.ai functions.
 project_id = "instagram-connect"
 
-[functions.unipile-connect]
+[functions.social-connect]
 # JWT verification ON: the browser calls it with the signed-in user's token.
 verify_jwt = true
 
-[functions.unipile-callback]
-# JWT verification OFF: Unipile redirects the browser here (GET) with no token;
+[functions.social-callback]
+# JWT verification OFF: SocialAPI redirects the browser here (GET) with no token;
 # a signed ?state= identifies the user.
 verify_jwt = false

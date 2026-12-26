@@ -1,20 +1,21 @@
-// unipile-connect  (Unipile API v2)
+// social-connect  (SocialAPI.ai)
 // -----------------------------------------------------------------------------
-// Creates a Unipile Hosted Auth link for the signed-in Supabase user so they
-// can connect their Instagram account through Unipile's already-approved app
-// (no Meta App Review on our side). The UNIPILE_API_KEY is secret and used only
-// here.
+// Starts connecting the signed-in Supabase user's Instagram account through
+// SocialAPI.ai's Meta-approved app (official Instagram OAuth — no password, no
+// Meta App Review on our side). SOCIALAPI_KEY is secret and used only here.
 //
-// v2 identifies the user on return via a `state` parameter echoed to the
-// callback. We sign it (HMAC) so a forged callback cannot bind someone else's
-// account to a victim. redirect_uri points at our unipile-callback function.
+// We sign a `state` (Supabase user id + web return URL) so a forged callback
+// cannot bind someone else's account to a victim. redirect_uri points at our
+// social-callback function.
 //
 // Deploy WITH JWT verification (default):
-//   supabase functions deploy unipile-connect
+//   supabase functions deploy social-connect
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const UNIPILE_API_URL = (Deno.env.get("UNIPILE_API_URL") ?? "https://api.unipile.com/v2").replace(/\/+$/, "");
+const SOCIALAPI_URL = (Deno.env.get("SOCIALAPI_URL") ?? "https://api.social-api.ai/v1").replace(/\/+$/, "");
+// Permissions for a comment bot + DM. Trim or extend as needed.
+const PERMISSIONS = ["posts.read", "comments.read", "comments.write", "messages.read", "messages.write"];
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -27,8 +28,8 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
 
   try {
-    const UNIPILE_API_KEY = reqEnv("UNIPILE_API_KEY");
-    const STATE_SECRET = reqEnv("UNIPILE_STATE_SECRET");
+    const SOCIALAPI_KEY = reqEnv("SOCIALAPI_KEY");
+    const STATE_SECRET = reqEnv("STATE_SECRET");
     const SUPABASE_URL = reqEnv("SUPABASE_URL");
     const SUPABASE_ANON_KEY = reqEnv("SUPABASE_ANON_KEY");
 
@@ -47,43 +48,36 @@ Deno.serve(async (req) => {
       if (typeof body?.redirect === "string" && body.redirect) web = body.redirect;
     } catch { /* default */ }
 
-    // Signed state carrying our user id and the web return URL.
     const state = await signState({ u: user.id, r: web }, STATE_SECRET);
-    const redirectUri = `${SUPABASE_URL}/functions/v1/unipile-callback`;
+    const redirectUri = `${SUPABASE_URL}/functions/v1/social-callback`;
 
     const payload = {
-      providers: "instagram", // v2 provider names are lowercase
-      expires_on: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      platform: "instagram",
       redirect_uri: redirectUri,
       state,
-      // Force the credentials (username/password) method. The default also
-      // offers UniLogin, which needs a browser extension and hangs after
-      // "Allow" when the extension is not installed. To also allow importing a
-      // browser session cookie, use ["credentials", "cookies"].
-      config: {
-        instagram: { allow_methods: ["credentials"] },
-      },
+      permissions: PERMISSIONS,
+      select_account: true, // let the person pick which Instagram account
     };
 
-    const res = await fetch(`${UNIPILE_API_URL}/auth/link`, {
+    const res = await fetch(`${SOCIALAPI_URL}/accounts/connect`, {
       method: "POST",
       headers: {
-        "X-API-KEY": UNIPILE_API_KEY,
+        "Authorization": `Bearer ${SOCIALAPI_KEY}`,
         "accept": "application/json",
         "content-type": "application/json",
       },
       body: JSON.stringify(payload),
     });
     const body = await res.json();
-    const link = body?.link ?? body?.url ?? body?.data?.link;
+    const link = body?.auth_url;
     if (!res.ok || !link) {
-      console.error("unipile link failed:", res.status, body);
-      return json({ error: "unipile_link_failed", detail: body?.title ?? body?.message ?? null }, 502);
+      console.error("socialapi connect failed:", res.status, body);
+      return json({ error: "connect_failed", detail: body?.error?.message ?? body?.error ?? null }, 502);
     }
 
     return json({ url: link }, 200);
   } catch (e) {
-    console.error("unipile-connect error:", e);
+    console.error("social-connect error:", e);
     return json({ error: "internal_error" }, 500);
   }
 });
@@ -103,8 +97,7 @@ async function hmac(data: string, secret: string): Promise<string> {
   return b64url(new Uint8Array(sig));
 }
 function b64url(bytes: Uint8Array): string {
-  let s = btoa(String.fromCharCode(...bytes));
-  return s.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 function reqEnv(name: string): string {

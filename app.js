@@ -1,7 +1,8 @@
-// Web client — Instagram via Unipile Hosted Auth.
-// "Instagram Bağla" asks our Edge Function for a Unipile hosted-auth link and
-// redirects the user there. Unipile connects the account (through its own
-// Meta-approved app) and notifies our webhook, which stores the account.
+// Web client — Instagram via SocialAPI.ai.
+// "Instagram Bağla" asks our Edge Function to start a SocialAPI connection and
+// redirects the user to the Instagram consent screen. SocialAPI connects the
+// account (through its own Meta-approved app) and redirects to our callback,
+// which stores the account id.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -97,7 +98,7 @@ async function connectInstagram() {
   if (!session) { setBusy(els.connect, false); return toast("err", "Önce giriş yapın."); }
   const redirect = `${location.origin}${location.pathname}`;
   try {
-    const res = await fetch(`${FUNCTIONS_URL}/unipile-connect`, {
+    const res = await fetch(`${FUNCTIONS_URL}/social-connect`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

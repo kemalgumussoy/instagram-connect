@@ -1,18 +1,18 @@
-// unipile-callback  (Unipile API v2)
+// social-callback  (SocialAPI.ai)
 // -----------------------------------------------------------------------------
-// Unipile redirects the user's browser here (GET) after Hosted Auth, with
-// ?account_id=&provider=&state= on success, or ?error_type= on failure.
-// We verify the signed state (→ Supabase user id + web return URL), fetch the
-// account with our secret API key, store it with the service role, then 302 the
-// user back to the web app.
+// SocialAPI.ai redirects the user's browser here (GET) after the Instagram
+// consent screen, with ?status=success&account_id=&state= on success, or
+// ?status=error&error=&error_description= on failure. We verify the signed
+// state (→ Supabase user id + web return URL), store the account_id with the
+// service role, then 302 the user back to the web app. SocialAPI keeps the
+// Instagram tokens; we only store the account id.
 //
 // No Supabase JWT is present on this redirect, so deploy WITHOUT JWT:
-//   supabase functions deploy unipile-callback --no-verify-jwt
+//   supabase functions deploy social-callback --no-verify-jwt
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const UNIPILE_API_URL = (Deno.env.get("UNIPILE_API_URL") ?? "https://api.unipile.com/v2").replace(/\/+$/, "");
-
+const SOCIALAPI_URL = (Deno.env.get("SOCIALAPI_URL") ?? "https://api.social-api.ai/v1").replace(/\/+$/, "");
 const FALLBACK_WEB = "https://kemalgumussoy.github.io/instagram-connect/";
 
 Deno.serve(async (req) => {
@@ -20,40 +20,40 @@ Deno.serve(async (req) => {
   let web = reqEnvSafe("FALLBACK_WEB_URL") || FALLBACK_WEB;
 
   try {
-    const STATE_SECRET = reqEnv("UNIPILE_STATE_SECRET");
-    const UNIPILE_API_KEY = reqEnv("UNIPILE_API_KEY");
+    const STATE_SECRET = reqEnv("STATE_SECRET");
+    const SOCIALAPI_KEY = reqEnv("SOCIALAPI_KEY");
     const SUPABASE_URL = reqEnv("SUPABASE_URL");
     const SERVICE_ROLE_KEY = reqEnv("SUPABASE_SERVICE_ROLE_KEY");
 
-    // State tells us the user and where to return. On a failed auth, Unipile
-    // may omit it, so read any error params too and still return to the site.
-    const errorType = q.get("error_type");
+    const status = q.get("status");
     const state = q.get("state") ?? "";
     const parsed = await verifyState(state, STATE_SECRET);
     if (parsed?.r) web = parsed.r;
 
-    // Hosted Auth reported a critical error — surface its reason.
-    if (errorType) {
-      return redirect(web, "error", `${errorType}: ${q.get("error_detail") ?? q.get("error_title") ?? ""}`.trim());
+    // Failure from SocialAPI / the platform.
+    if (status === "error") {
+      const reason = `${q.get("error") ?? "error"}: ${q.get("error_description") ?? ""}`.trim();
+      return redirect(web, "error", reason);
+    }
+    // Instagram Login connects a single account; selection shouldn't occur.
+    if (status === "selection_required") {
+      return redirect(web, "error", "selection_required");
     }
     if (!parsed) return redirect(web, "error", "invalid_state");
     const userId = parsed.u;
 
-    const accountId = q.get("account_id");
+    const accountId = q.get("account_id") ?? (q.get("account_ids")?.split(",")[0] ?? "");
     if (!accountId) return redirect(web, "error", "no_account_id");
 
-    // A redirect WITH account_id means Unipile linked the account, so store it
-    // no matter what. Reading the display name is best-effort — after an
-    // Instagram device-approval checkpoint it can lag behind, and we must not
-    // drop a good connection over a missing name.
+    // Best-effort display name; store the connection regardless.
     let username: string | null = null;
     try {
-      const accRes = await fetch(`${UNIPILE_API_URL}/accounts/${accountId}`, {
-        headers: { "X-API-KEY": UNIPILE_API_KEY, "accept": "application/json" },
+      const accRes = await fetch(`${SOCIALAPI_URL}/accounts/${accountId}`, {
+        headers: { "Authorization": `Bearer ${SOCIALAPI_KEY}`, "accept": "application/json" },
       });
       if (accRes.ok) {
         const acc = await accRes.json();
-        username = acc?.name ?? acc?.username ?? null;
+        username = acc?.username ?? acc?.display_name ?? acc?.account?.username ?? null;
       } else {
         console.error("get account non-ok (storing anyway):", accRes.status);
       }
@@ -61,15 +61,13 @@ Deno.serve(async (req) => {
       console.error("get account error (storing anyway):", e);
     }
 
-    const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
-      auth: { persistSession: false },
-    });
+    const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });
     const { error: upsertErr } = await admin.from("instagram_connections").upsert(
       {
         user_id: userId,
-        instagram_user_id: accountId, // Unipile account id = our handle for API calls
+        instagram_user_id: accountId, // SocialAPI account id = our handle for API calls
         username,
-        access_token: null, // token stays on Unipile's side
+        access_token: null, // tokens stay on SocialAPI's side
         token_expires_at: null,
         scopes: [],
         updated_at: new Date().toISOString(),
@@ -83,7 +81,7 @@ Deno.serve(async (req) => {
 
     return redirect(web, "success");
   } catch (e) {
-    console.error("unipile-callback fatal:", e);
+    console.error("social-callback fatal:", e);
     return redirect(web, "error", "server_error");
   }
 });

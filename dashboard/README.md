@@ -1,54 +1,46 @@
-# Kurulum — Instagram API with Facebook Login (CLI yok)
+# Kurulum — Unipile (CLI yok)
 
-Bu akış **Facebook Login for Business / Business Login for Instagram**'dır.
-Token tarayıcıya **fragment (`#`)** olarak döner; bu yüzden tarayıcı token'ı
-yakalar ve `instagram-store` fonksiyonuna gönderir. **Meta app secret kullanılmaz.**
+Instagram erişimi **Unipile'ın onaylı uygulaması** üzerinden; senin Meta App
+Review yapmana gerek yok. Token Unipile'da kalır, biz sadece **account_id**
+saklarız. API anahtarı **gizli** → yalnızca Edge Function'da.
 
-> Her bağlanan kullanıcının Instagram'ı **Professional** olmalı ve bir **Facebook
-> Sayfası**'na bağlı olmalı. Giriş akışı (IG_API_ONBOARDING) bu adımları tek
-> pencerede kullanıcıya yaptırır.
+## 1. Unipile hesabı
+1. https://www.unipile.com → kaydol, panele gir.
+2. **API anahtarını** (`X-API-KEY`) ve **DSN**'ini al. DSN, portlu bir adrestir:
+   `https://apiXX.unipile.com:XXXXX` (Dashboard → Access/API bölümünde).
 
-## 1. Meta uygulaması
-App Dashboard → **Add products**:
-- **Facebook Login for Business**
-- **Instagram → API setup with Facebook login**
+## 2. Supabase: tablo
+- Tabloyu daha önce kurduysan [`02-unipile-alter.sql`](./02-unipile-alter.sql)'i çalıştır (access_token'ı nullable yapar).
+- Hiç kurmadıysan [`01-schema.sql`](./01-schema.sql)'i çalıştır.
+(SQL Editor → New query → yapıştır → Run.)
 
-Sonra **Facebook Login for Business → Settings → Client OAuth Settings →
-Valid OAuth Redirect URIs** alanına **web sayfanı** ekle (callback değil!):
-```
-https://kemalgumussoy.github.io/instagram-connect/
-```
-**App settings → Basic**'teki **App ID**'yi not et (secret'a gerek yok).
+## 3. Supabase: Secrets
+**Project Settings → Edge Functions → Secrets**:
 
-## 2. config.js
-Repo'daki `config.js` içinde **sadece** şunu doldur:
-```js
-FB_APP_ID: "<META_APP_ID>",
-```
-(`SUPABASE_URL` ve anon key zaten dolu.)
+| Key | Değer |
+|-----|-------|
+| `UNIPILE_DSN` | `https://apiXX.unipile.com:XXXXX` (senin DSN'in) |
+| `UNIPILE_API_KEY` | Unipile API anahtarın (gizli) |
+| `UNIPILE_WEBHOOK_SECRET` | rastgele uzun bir dize (gizli; webhook'u korur) |
 
-## 3. Supabase: tablo
-Zaten kurduysan atla. Kurmadıysan [`01-schema.sql`](./01-schema.sql)'i SQL Editor'de çalıştır.
+> `SUPABASE_URL`/`SUPABASE_ANON_KEY`/`SUPABASE_SERVICE_ROLE_KEY` otomatik gelir.
 
-## 4. Supabase: fonksiyonu deploy et
+## 4. Supabase: fonksiyonları deploy et
 **Edge Functions → Deploy a new function** (editör):
 
 | Fonksiyon adı | Kod | Verify JWT |
 |---------------|-----|------------|
-| `instagram-store` | [`instagram-store.ts`](./instagram-store.ts) | **ON** |
+| `unipile-connect` | [`unipile-connect.ts`](./unipile-connect.ts) | **ON** |
+| `unipile-webhook` | [`unipile-webhook.ts`](./unipile-webhook.ts) | **OFF** ⚠️ |
 
-> Secret gerekmez (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
-> otomatik gelir). İstersen `META_GRAPH_VERSION` (ör. `v23.0`) ekleyebilirsin.
->
-> Eski `instagram-authorize` / `instagram-callback` fonksiyonlarını kurduysan
-> **silebilirsin**; bu akışta kullanılmıyorlar.
+> `unipile-webhook` için Verify JWT **kapalı** (Unipile sunucu-sunucu çağırır;
+> `?secret=` ile korunur). Eski `instagram-*` fonksiyonları kaldıysa silebilirsin.
 
 ## 5. Test
 `https://kemalgumussoy.github.io/instagram-connect/` → Ctrl+Shift+R → giriş →
-**Instagram Bağla** → Facebook/Instagram onboarding (Professional + Sayfa bağlama)
-→ geri dönüşte yeşil "Instagram bağlandı: @kullanıcı".
+**Instagram Bağla** → Unipile hosted-auth ekranında Instagram'ını bağla →
+geri dönüşte yeşil "Instagram bağlandı: @kullanıcı".
 
-Hata olursa toast'ta görürsün:
-- `no_instagram_business_account` → Instagram bir Facebook Sayfasına bağlı değil / Professional değil.
-- `me_accounts_failed` → token/izin sorunu (scope eksik olabilir).
-- `Önce giriş yapın...` → dönüşte Supabase oturumu yoktu; giriş yapıp tekrar bağla.
+Hata olursa:
+- `Bağlantı başlatılamadı: unipile_link_failed` → DSN/API key yanlış.
+- Bağlandı ama kullanıcı adı gelmedi → webhook secret'ı veya notify erişimi; birkaç saniye sonra sayfayı yenile.

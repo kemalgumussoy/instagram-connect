@@ -1,8 +1,10 @@
-# Minimal Supabase config for local development of the Instagram function.
-# `project_id` must match your linked project ref when you run
-# `supabase link --project-ref <ref>`.
+# Minimal Supabase config for local development of the Unipile functions.
 project_id = "instagram-connect"
 
-[functions.instagram-store]
+[functions.unipile-connect]
 # JWT verification ON: the browser calls it with the signed-in user's token.
 verify_jwt = true
+
+[functions.unipile-webhook]
+# JWT verification OFF: Unipile calls it server-to-server (guarded by ?secret=).
+verify_jwt = false

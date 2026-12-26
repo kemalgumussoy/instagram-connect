@@ -1,6 +1,7 @@
-// Web client — Instagram API with Facebook Login (Business Login for Instagram).
-// The token arrives in the URL fragment (#...), so it is captured here in the
-// browser and sent to the instagram-store Edge Function to be saved.
+// Web client — Instagram via Unipile Hosted Auth.
+// "Instagram Bağla" asks our Edge Function for a Unipile hosted-auth link and
+// redirects the user there. Unipile connects the account (through its own
+// Meta-approved app) and notifies our webhook, which stores the account.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -26,53 +27,18 @@ function toast(kind, msg) {
   show(els.toast);
 }
 
-// --- Capture the token returned in the URL fragment and store it ------------
-async function handleReturnFragment() {
-  const raw = location.hash.startsWith("#") ? location.hash.slice(1) : location.hash;
-  if (!raw) return;
-  const p = new URLSearchParams(raw);
-
-  const err = p.get("error_description") || p.get("error_reason") || p.get("error");
-  const token = p.get("long_lived_token") || p.get("access_token");
-
-  // Clean the fragment so a refresh doesn't reprocess it.
-  const clean = () => history.replaceState({}, "", location.pathname);
-
-  if (err) { toast("err", `Bağlantı iptal/hata: ${err}`); clean(); return; }
-  if (!token) return;
-
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) {
-    toast("err", "Önce giriş yapın, sonra tekrar bağlayın.");
-    clean();
-    return;
-  }
-
-  try {
-    const res = await fetch(`${FUNCTIONS_URL}/instagram-store`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${session.access_token}`,
-        "apikey": cfg.SUPABASE_ANON_KEY,
-      },
-      body: JSON.stringify({ token }),
-    });
-    const body = await res.json();
-    clean();
-    if (res.ok && body.status === "ok") {
-      toast("ok", body.username ? `Instagram bağlandı: @${body.username}` : "Instagram bağlandı.");
-    } else {
-      toast("err", `Kaydedilemedi: ${body.error || res.status}`);
-    }
-  } catch (e) {
-    clean();
-    toast("err", "Ağ hatası (kaydetme).");
-  }
+// Handle return from Unipile hosted auth (?status=success|error).
+let justConnected = false;
+function handleReturnParams() {
+  const p = new URLSearchParams(location.search);
+  const status = p.get("status");
+  if (!status) return;
+  if (status === "success") { justConnected = true; toast("ok", "Instagram bağlanıyor…"); }
+  else toast("err", "Bağlantı tamamlanmadı.");
+  history.replaceState({}, "", location.pathname);
 }
 
-// --- Render depending on auth + connection state ----------------------------
-async function render() {
+async function render(retries = 0) {
   hide(els.loading);
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) { show(els.auth); hide(els.app); return; }
@@ -81,7 +47,7 @@ async function render() {
 
   const { data, error } = await supabase
     .from("instagram_connections")
-    .select("username, token_expires_at")
+    .select("username, instagram_user_id")
     .eq("user_id", session.user.id)
     .maybeSingle();
   if (error) toast("err", "Bağlantı bilgisi okunamadı.");
@@ -91,15 +57,17 @@ async function render() {
     const uname = data.username || "instagram";
     els.igUsername.textContent = `@${uname}`;
     els.igAvatar.textContent = uname.slice(0, 2).toUpperCase();
-    els.igExpiry.textContent = data.token_expires_at
-      ? `Token geçerlilik: ${new Date(data.token_expires_at).toLocaleDateString("tr-TR")}`
-      : "Token: süresiz (Sayfa tokenı)";
+    els.igExpiry.textContent = "Unipile üzerinden bağlı";
+    if (justConnected) { justConnected = false; toast("ok", `Instagram bağlandı: @${uname}`); }
   } else {
     hide(els.igConnected); show(els.igDisconnected);
+    // The webhook may store the row a moment after the redirect — retry briefly.
+    if (justConnected && retries < 5) {
+      setTimeout(() => render(retries + 1), 1500);
+    }
   }
 }
 
-// --- Auth actions -----------------------------------------------------------
 async function signIn() {
   setBusy(els.signin, true);
   const { error } = await supabase.auth.signInWithPassword({
@@ -120,23 +88,31 @@ async function signUp() {
 }
 async function signOut() { await supabase.auth.signOut(); await render(); }
 
-// --- Instagram connect (Facebook Login for Business) ------------------------
 async function connectInstagram() {
+  setBusy(els.connect, true);
   const { data: { session } } = await supabase.auth.getSession();
-  if (!session) return toast("err", "Önce giriş yapın.");
-  if (!cfg.FB_APP_ID || cfg.FB_APP_ID === "YOUR_META_APP_ID") {
-    return toast("err", "config.js içinde FB_APP_ID ayarlanmamış.");
-  }
-  const V = cfg.FB_GRAPH_VERSION ? `/${cfg.FB_GRAPH_VERSION}` : "";
+  if (!session) { setBusy(els.connect, false); return toast("err", "Önce giriş yapın."); }
   const redirect = `${location.origin}${location.pathname}`;
-  const url = new URL(`https://www.facebook.com${V}/dialog/oauth`);
-  url.searchParams.set("client_id", cfg.FB_APP_ID);
-  url.searchParams.set("display", "page");
-  url.searchParams.set("extras", JSON.stringify({ setup: { channel: "IG_API_ONBOARDING" } }));
-  url.searchParams.set("redirect_uri", redirect);
-  url.searchParams.set("response_type", "token");
-  url.searchParams.set("scope", cfg.SCOPES);
-  location.href = url.toString();
+  try {
+    const res = await fetch(`${FUNCTIONS_URL}/unipile-connect`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${session.access_token}`,
+        "apikey": cfg.SUPABASE_ANON_KEY,
+      },
+      body: JSON.stringify({ redirect }),
+    });
+    const body = await res.json();
+    if (!res.ok || !body.url) {
+      setBusy(els.connect, false);
+      return toast("err", `Bağlantı başlatılamadı: ${body.error || res.status}`);
+    }
+    location.href = body.url; // Unipile hosted auth
+  } catch (e) {
+    setBusy(els.connect, false);
+    toast("err", "Ağ hatası.");
+  }
 }
 
 async function disconnectInstagram() {
@@ -164,4 +140,5 @@ els.connect.addEventListener("click", connectInstagram);
 els.disconnect.addEventListener("click", disconnectInstagram);
 supabase.auth.onAuthStateChange(() => render());
 
-(async () => { await handleReturnFragment(); await render(); })();
+handleReturnParams();
+render();

@@ -6,9 +6,9 @@
 create table if not exists public.instagram_connections (
   id                 uuid primary key default gen_random_uuid(),
   user_id            uuid not null unique references auth.users (id) on delete cascade,
-  instagram_user_id  text not null,
+  instagram_user_id  text not null, -- Unipile account id (our handle for API calls)
   username           text,
-  access_token       text not null,
+  access_token       text,          -- NULL with Unipile: the token stays on Unipile's side
   -- NULL means the token never expires (Unified Login issues a non-expiring
   -- System-User Access Token). For flows that return an expiry, this is set.
   token_expires_at   timestamptz,

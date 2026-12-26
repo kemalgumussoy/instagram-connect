@@ -13,9 +13,11 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const UNIPILE_API_URL = (Deno.env.get("UNIPILE_API_URL") ?? "https://api.unipile.com/v2").replace(/\/+$/, "");
 
+const FALLBACK_WEB = "https://kemalgumussoy.github.io/instagram-connect/";
+
 Deno.serve(async (req) => {
   const q = new URL(req.url).searchParams;
-  let web = reqEnvSafe("FALLBACK_WEB_URL") ?? "";
+  let web = reqEnvSafe("FALLBACK_WEB_URL") || FALLBACK_WEB;
 
   try {
     const STATE_SECRET = reqEnv("UNIPILE_STATE_SECRET");
@@ -23,18 +25,22 @@ Deno.serve(async (req) => {
     const SUPABASE_URL = reqEnv("SUPABASE_URL");
     const SERVICE_ROLE_KEY = reqEnv("SUPABASE_SERVICE_ROLE_KEY");
 
-    // Verify the signed state first — it tells us the user and where to return.
+    // State tells us the user and where to return. On a failed auth, Unipile
+    // may omit it, so read any error params too and still return to the site.
+    const errorType = q.get("error_type");
     const state = q.get("state") ?? "";
     const parsed = await verifyState(state, STATE_SECRET);
-    if (!parsed) return redirect(web || SUPABASE_URL, "error");
-    const userId = parsed.u;
-    if (parsed.r) web = parsed.r;
+    if (parsed?.r) web = parsed.r;
 
-    // Hosted Auth reported a critical error.
-    if (q.get("error_type")) return redirect(web, "error");
+    // Hosted Auth reported a critical error — surface its reason.
+    if (errorType) {
+      return redirect(web, "error", `${errorType}: ${q.get("error_detail") ?? q.get("error_title") ?? ""}`.trim());
+    }
+    if (!parsed) return redirect(web, "error", "invalid_state");
+    const userId = parsed.u;
 
     const accountId = q.get("account_id");
-    if (!accountId) return redirect(web, "error");
+    if (!accountId) return redirect(web, "error", "no_account_id");
 
     // Fetch the account with our API key to confirm it and read its name.
     let username: string | null = null;
@@ -47,11 +53,11 @@ Deno.serve(async (req) => {
         username = acc?.name ?? acc?.username ?? null;
       } else {
         console.error("get account failed:", accRes.status);
-        return redirect(web, "error");
+        return redirect(web, "error", `account_fetch_${accRes.status}`);
       }
     } catch (e) {
       console.error("get account error:", e);
-      return redirect(web, "error");
+      return redirect(web, "error", "account_fetch_failed");
     }
 
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
@@ -71,13 +77,13 @@ Deno.serve(async (req) => {
     );
     if (upsertErr) {
       console.error("upsert failed:", upsertErr);
-      return redirect(web, "error");
+      return redirect(web, "error", "db_error");
     }
 
     return redirect(web, "success");
   } catch (e) {
     console.error("unipile-callback fatal:", e);
-    return redirect(web, "error");
+    return redirect(web, "error", "server_error");
   }
 });
 
@@ -120,8 +126,10 @@ function fromB64url(s: string): Uint8Array {
   return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 }
 
-function redirect(web: string, status: "success" | "error"): Response {
-  const url = appendQuery(web || "https://kemalgumussoy.github.io/instagram-connect/", { status });
+function redirect(web: string, status: "success" | "error", reason?: string): Response {
+  const params: Record<string, string> = { status };
+  if (reason) params.reason = reason;
+  const url = appendQuery(web || FALLBACK_WEB, params);
   return new Response(null, { status: 302, headers: { Location: url } });
 }
 function appendQuery(url: string, params: Record<string, string>): string {

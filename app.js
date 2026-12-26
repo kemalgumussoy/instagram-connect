@@ -34,7 +34,10 @@ function handleReturnParams() {
   const status = p.get("status");
   if (!status) return;
   if (status === "success") { justConnected = true; toast("ok", "Instagram bağlanıyor…"); }
-  else toast("err", "Bağlantı tamamlanmadı.");
+  else {
+    const reason = p.get("reason");
+    toast("err", reason ? `Bağlantı hatası: ${reason}` : "Bağlantı tamamlanmadı.");
+  }
   history.replaceState({}, "", location.pathname);
 }
 

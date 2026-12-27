@@ -35,6 +35,25 @@
       </div>
     </section>
 
+    <!-- Phone verification gate (signed in, phone not verified yet) -->
+    <section id="phone-gate" class="hidden">
+      <div class="row" style="justify-content:space-between;">
+        <span class="muted" id="phone-who"></span>
+        <button class="link" id="phone-signout">Çıkış</button>
+      </div>
+      <p class="muted">Devam etmek için telefon numaranı doğrula.</p>
+      <label for="phone">Telefon (ülke koduyla)</label>
+      <input id="phone" type="tel" autocomplete="tel" placeholder="+905xxxxxxxxx" />
+      <button id="phone-send">SMS kodu gönder</button>
+
+      <div id="phone-otp-step" class="hidden">
+        <label for="phone-code">SMS ile gelen kod</label>
+        <input id="phone-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" />
+        <button id="phone-verify-btn">Doğrula</button>
+        <button id="phone-resend" class="link">Kodu tekrar gönder</button>
+      </div>
+    </section>
+
     <!-- App (signed in) -->
     <section id="app" class="hidden">
       <div class="row" style="justify-content:space-between;">

@@ -24,3 +24,10 @@ verify_jwt = false
 
 [functions.youtube-comment]
 verify_jwt = true
+
+# --- Phone verification (Twilio Verify) --------------------------------------
+[functions.phone-start]
+verify_jwt = true
+
+[functions.phone-verify]
+verify_jwt = true

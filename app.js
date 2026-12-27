@@ -19,6 +19,9 @@ const els = {
   email: $("email"),
   sendCode: $("send-code-btn"), otpStep: $("otp-step"), otp: $("otp"),
   verify: $("verify-btn"), resend: $("resend-btn"), signout: $("signout-btn"),
+  phoneGate: $("phone-gate"), phoneWho: $("phone-who"), phoneSignout: $("phone-signout"),
+  phone: $("phone"), phoneSend: $("phone-send"), phoneOtpStep: $("phone-otp-step"),
+  phoneCode: $("phone-code"), phoneVerifyBtn: $("phone-verify-btn"), phoneResend: $("phone-resend"),
   who: $("who"),
   connections: $("connections"),
   commentPanel: $("comment-panel"),
@@ -50,8 +53,20 @@ function handleReturnParams() {
 async function render(retries = 0) {
   hide(els.loading);
   const { data: { session } } = await supabase.auth.getSession();
-  if (!session) { show(els.auth); hide(els.app); return; }
-  hide(els.auth); show(els.app);
+  if (!session) { show(els.auth); hide(els.app); hide(els.phoneGate); return; }
+  hide(els.auth);
+
+  // Phone verification gate: block the app until the phone is verified.
+  const { data: prof } = await supabase
+    .from("profiles").select("phone_verified")
+    .eq("user_id", session.user.id).maybeSingle();
+  if (!prof?.phone_verified) {
+    hide(els.app); show(els.phoneGate);
+    els.phoneWho.textContent = session.user.email ?? "";
+    return;
+  }
+
+  hide(els.phoneGate); show(els.app);
   els.who.textContent = session.user.email ?? "Giriş yapıldı";
 
   const { data, error } = await supabase
@@ -136,6 +151,59 @@ async function verifyCode() {
   await render();
 }
 async function signOut() { await supabase.auth.signOut(); await render(); }
+
+// --- phone verification (Twilio Verify) --------------------------------------
+async function phoneStart() {
+  const phone = els.phone.value.trim();
+  if (!/^\+[1-9]\d{6,14}$/.test(phone)) return toast("err", "Numarayı +90... biçiminde gir.");
+  setBusy(els.phoneSend, true);
+  const { data: { session } } = await supabase.auth.getSession();
+  try {
+    const res = await fetch(`${FUNCTIONS_URL}/phone-start`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${session.access_token}`,
+        "apikey": cfg.SUPABASE_ANON_KEY,
+      },
+      body: JSON.stringify({ phone }),
+    });
+    const body = await res.json();
+    setBusy(els.phoneSend, false);
+    if (!res.ok || !body.ok) return toast("err", `Kod gönderilemedi: ${body.message || body.error || res.status}`);
+    show(els.phoneOtpStep); els.phoneCode.focus();
+    toast("ok", "SMS kodu gönderildi.");
+  } catch {
+    setBusy(els.phoneSend, false);
+    toast("err", "Ağ hatası.");
+  }
+}
+async function phoneVerify() {
+  const phone = els.phone.value.trim();
+  const code = els.phoneCode.value.trim();
+  if (!phone || !code) return toast("err", "Numara ve kodu gir.");
+  setBusy(els.phoneVerifyBtn, true);
+  const { data: { session } } = await supabase.auth.getSession();
+  try {
+    const res = await fetch(`${FUNCTIONS_URL}/phone-verify`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${session.access_token}`,
+        "apikey": cfg.SUPABASE_ANON_KEY,
+      },
+      body: JSON.stringify({ phone, code }),
+    });
+    const body = await res.json();
+    setBusy(els.phoneVerifyBtn, false);
+    if (!res.ok || !body.ok) return toast("err", `Doğrulanamadı: ${body.status || body.error || res.status}`);
+    toast("ok", "Telefon doğrulandı.");
+    await render();
+  } catch {
+    setBusy(els.phoneVerifyBtn, false);
+    toast("err", "Ağ hatası.");
+  }
+}
 
 // --- connect / disconnect ----------------------------------------------------
 async function connect(platform, btn) {
@@ -228,6 +296,12 @@ els.otp.addEventListener("keydown", (e) => { if (e.key === "Enter") verifyCode()
 els.email.addEventListener("keydown", (e) => { if (e.key === "Enter") sendCode(); });
 els.signout.addEventListener("click", signOut);
 els.cSend.addEventListener("click", sendComment);
+els.phoneSend.addEventListener("click", phoneStart);
+els.phoneResend.addEventListener("click", phoneStart);
+els.phoneVerifyBtn.addEventListener("click", phoneVerify);
+els.phoneSignout.addEventListener("click", signOut);
+els.phone.addEventListener("keydown", (e) => { if (e.key === "Enter") phoneStart(); });
+els.phoneCode.addEventListener("keydown", (e) => { if (e.key === "Enter") phoneVerify(); });
 supabase.auth.onAuthStateChange(() => render());
 
 handleReturnParams();
